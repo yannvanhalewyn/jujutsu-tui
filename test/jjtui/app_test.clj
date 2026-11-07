@@ -329,6 +329,13 @@
     (is (= "bookmarks() | cw" (:fx/graph (first (second (press (loaded) "D")))))))
   (testing "the change at the cursor comes first, before the bookmarks"
     (is (= ["cw" "feat" "main" "main@origin"] (picker-values (branch-diff-loaded (loaded))))))
+  (testing "the current change and the working copy are tagged next to their id"
+    (let [labels #(map :item/label (st/picker-matches (:app/mode %)))]
+      (is (= "wwww (current change, @)  cw  (no description set)" (first (labels (branch-diff-loaded (loaded))))))
+      (let [s (branch-diff-loaded (first (press (loaded) "j")))]
+        (is (= "bbbb (current change)  cb  feat  B" (first (labels s))))
+        (is (= ["wwww (@)  cw  (no description set)" "bbbb (current change)  cb  feat  B"]
+               (take 2 (drop 3 (labels (first (press s "enter"))))))))))
   (testing "the cursor's change diffs by its commit id"
     (is (= "fork_point(trunk() | cw)..cw"
            (some #(when (str/starts-with? % "fork_point") %)

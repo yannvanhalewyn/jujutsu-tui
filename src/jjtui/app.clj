@@ -253,22 +253,25 @@
 (defn- bookmark-item [{:bookmark/keys [ref commit description]} value]
   {:item/label (str ref "  " commit "  " description) :item/value value})
 
-(defn- change-label [{:change/keys [short-id commit-id bookmarks description]}]
-  (str/join "  " (remove str/blank? [short-id
-                                     (subs commit-id 0 (min 8 (count commit-id)))
-                                     (str/join " " bookmarks)
-                                     (if (str/blank? description) "(no description set)" description)])))
+(defn- change-label
+  "A change's id tagged next to it, so the tags show however narrow the
+   picker is: the change at the cursor (`cursor-id`) and the working copy."
+  [{:change/keys [id short-id commit-id bookmarks description working-copy?]} cursor-id]
+  (let [tags (cond-> [] (= id cursor-id) (conj "current change") working-copy? (conj "@"))]
+    (str/join "  " (remove str/blank? [(str short-id (when (seq tags) (str " (" (str/join ", " tags) ")")))
+                                       (subs commit-id 0 (min 8 (count commit-id)))
+                                       (str/join " " bookmarks)
+                                       (if (str/blank? description) "(no description set)" description)]))))
 
-(defn- change-base-item [{:change/keys [commit-id] :as entry}]
-  {:item/label (change-label entry) :item/value commit-id :item/change entry})
+(defn- change-base-item [cursor-id {:change/keys [commit-id] :as entry}]
+  {:item/label (change-label entry cursor-id) :item/value commit-id :item/change entry})
 
 (defn- source-items
   "Branches to diff: the change at the cursor first, by its first bookmark
    when it has one, then the (other) bookmarks."
   [state bms]
-  (let [cursor (when-let [{:change/keys [bookmarks commit-id] :as entry} (cursor-entry state)]
-                 {:item/label (change-label entry)
-                  :item/detail "cursor"
+  (let [cursor (when-let [{:change/keys [id bookmarks commit-id] :as entry} (cursor-entry state)]
+                 {:item/label (change-label entry id)
                   :item/value (or (first bookmarks) commit-id)})]
     (-> (if cursor [cursor] [])
         (into (comp (map #(bookmark-item % (:bookmark/ref %)))
@@ -299,7 +302,7 @@
         (into (comp (map #(bookmark-item % (:bookmark/ref %)))
                     (remove #(or (= source (:item/value %)) (parent? (:item/value %)))))
               bms)
-        (into (map change-base-item) (entries state)))))
+        (into (map #(change-base-item (:change/id (cursor-entry state)) %)) (entries state)))))
 
 (defn diff-vars [state target]
   {"revset" (:target/revset target)

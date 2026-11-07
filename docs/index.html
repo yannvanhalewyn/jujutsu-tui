@@ -1082,9 +1082,12 @@ $('#mods').innerHTML = MODULES.map(([n, d]) => '<div class="mod"><h4>' + esc(n) 
       case 'D': {
         const trunk = CH.findIndex(x => x.bm.includes('main'));
         const ta = ancestors(trunk);
-        const changeLabel = c => [c.id, c.sha, c.bm.join(' '), c.desc || '(no description set)'].filter(Boolean).join('  ');
+        const changeLabel = c => {
+          const tags = [c === CH[S.cur.ci] && 'current change', c.wc && '@'].filter(Boolean);
+          return [c.id + (tags.length ? ' (' + tags.join(', ') + ')' : ''), c.sha, c.bm.join(' '), c.desc || '(no description set)'].filter(Boolean).join('  ');
+        };
         const cur = CH[S.cur.ci], curRev = cur.bm[0] || cur.sha;
-        const sources = [{ label: changeLabel(cur) + '  (cursor)', ci: S.cur.ci, rev: curRev }]
+        const sources = [{ label: changeLabel(cur), ci: S.cur.ci, rev: curRev }]
           .concat(bookmarks().filter(b => b.name !== curRev).map(b => ({ label: b.name, ci: b.ci, rev: b.name })));
         const parentBookmarks = ci => {
           for (let x = CH[ci].parent; x != null && !ta.includes(x); x = CH[x].parent) if (CH[x].bm.length) return CH[x].bm;
