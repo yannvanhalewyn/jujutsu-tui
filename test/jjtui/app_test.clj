@@ -200,16 +200,31 @@
             [_ fx] (press s "enter")]
         (is (= ["rebase" "-r" "wwww" "-d" "mmmm" "--ignore-immutable"] (jj-args fx)))))))
 
-(deftest squash-test
-  (testing "into an undescribed change: background, no editor needed"
-    (let [[s fx] (press (loaded) "j" "m" "g" "s")]
+(deftest squash-pick-test
+  (testing "s makes the cursor's change the source and steps to the next change, like r"
+    (let [[s fx] (press (loaded) "s")]
+      (is (empty? fx))
+      (is (= {:mode/type :pick :mode/action :squash :mode/sources ["wwww"] :mode/source-flag "-r"} (:app/mode s)))
+      (is (= "bbbb" (cursor-id s)))))
+  (testing "marks are the sources, squashed into the target in the background when one description is empty"
+    (let [[s fx] (press (loaded) "j" "m" "g" "s" "enter")]
+      (is (nil? (:app/mode s)))
       (is (= "wwww" (cursor-id s)))
       (is (= ["squash" "--from" "bbbb" "--into" "wwww"] (jj-args fx)))))
+  (testing "chained s adds sources; the flag cycling of a rebase pick doesn't apply"
+    (let [[s] (press (loaded) "s" "s" "G" "enter")]
+      (is (= ["jj" "squash" "--from" "wwww | bbbb" "--into" "mmmm"] (get-in s [:app/exec :exec/argv])))))
+  (testing "s on the only source cancels"
+    (is (nil? (:app/mode (first (press (loaded) "s" "k" "s"))))))
+  (testing "can't squash into a source"
+    (let [[s fx] (press (loaded) "s" "k" "enter")]
+      (is (empty? fx))
+      (is (= :pick (get-in s [:app/mode :mode/type])))
+      (is (= :error (get-in s [:app/message :message/level])))))
   (testing "both described: suspends so jj can open the editor"
-    (let [[s fx] (press (loaded) "j" "s")]
-      (is (= "bbbb" (cursor-id s)))
+    (let [[s fx] (press (loaded) "j" "s" "enter")]
       (is (= [{:fx/type :quit}] fx))
-      (is (= ["jj" "squash" "-r" "bbbb"] (get-in s [:app/exec :exec/argv]))))))
+      (is (= ["jj" "squash" "--from" "bbbb" "--into" "aaaa"] (get-in s [:app/exec :exec/argv]))))))
 
 (deftest abandon-confirm-test
   (let [[s fx] (press (loaded) "a")]
@@ -540,6 +555,40 @@
       (is (= [{:fx/type :open-repo :fx/dir "/r8"}] (second (apply press s (concat (repeat 10 "j") ["enter"]))))))
     (testing "without repos to offer, creating one is selected"
       (is (= [{:fx/type :init-repo :fx/dir "/mq" :fx/colocate? false}] (second (press (chooser [] []) "enter")))))))
+
+(deftest chooser-filter-test
+  (let [now 1000000000
+        visit (fn [dir] {:visit/dir dir :visit/count 1 :visit/last now})
+        s (checked st/State
+                   (assoc (app/init-state {:config (config/user->internal config/defaults)
+                                           :mode (app/chooser {:dir "/mq"
+                                                               :nearby [(visit "/mq/dash") {:visit/dir "/mq/ui"}]
+                                                               :recent (map #(visit (str "/r" %)) (range 12))
+                                                               :now now})})
+                          :app/width 100 :app/height 30))
+        values #(map :item/value (st/picker-matches (:app/mode (first (apply press s %)))))]
+    (testing "a key that isn't the chooser's starts the repo picker, filtered by it"
+      (let [[p] (press s "u")]
+        (is (= :picker (get-in p [:app/mode :mode/type])))
+        (is (= "u" (ti/value (get-in p [:app/mode :mode/input]))))
+        (is (= ["/mq/ui"] (values ["u"])))
+        (is (str/includes? (view/render p) "isn't in a jj repo") "the chooser stays visible behind it")))
+    (testing "the picker covers recent repos past the nine with hotkeys"
+      (is (= ["/r11"] (values ["r" "1" "1"]))))
+    (testing "the chooser's own keys still act on it"
+      (is (= [{:fx/type :init-repo :fx/dir "/mq" :fx/colocate? false}] (second (press s "i")))))
+    (testing "escape returns to the chooser as it was"
+      (is (= (:app/mode (first (press s "j"))) (:app/mode (first (press s "j" "u" "escape"))))))
+    (testing "picking one opens it, back on the chooser should that fail"
+      (let [[p fx] (press s "u" "enter")]
+        (is (= [{:fx/type :open-repo :fx/dir "/mq/ui"}] fx))
+        (let [[p] (press p {:type :msg/repo-opened :msg/result {:jj/error "No jj repo at /mq/ui"}})]
+          (is (= :no-repo (get-in p [:app/mode :mode/type])))
+          (is (= "No jj repo at /mq/ui" (get-in p [:app/message :message/text]))))))
+    (testing "without repos to offer there's nothing to filter"
+      (let [empty (checked st/State (app/init-state {:config (config/user->internal config/defaults)
+                                                     :mode (app/chooser {:dir "/mq" :now now})}))]
+        (is (= :no-repo (get-in (first (press empty "u")) [:app/mode :mode/type])))))))
 
 (deftest fuzzy-score-test
   (is (some? (st/fuzzy-score "fl" "feature/login")))

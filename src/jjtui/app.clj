@@ -415,15 +415,6 @@
 (defn- confirm [state prompt on-yes]
   (assoc state :app/mode {:mode/type :confirm :mode/prompt prompt :mode/on-yes on-yes}))
 
-(defn- start-pick [state action sources]
-  (if (empty? sources)
-    [(error state "No change at cursor") []]
-    [(assoc state :app/mode {:mode/type :pick
-                             :mode/action action
-                             :mode/sources (ids sources)
-                             :mode/source-flag "-r"})
-     []]))
-
 ;; ---------------------------------------------------------------------------
 ;; Actions
 
@@ -467,11 +458,26 @@
     (set-cursor-index state next-node)
     state))
 
-(defn- toggle-rebase-source
-  "Adds the cursor's change to the changes being rebased, or removes it when
-   already there, then steps to the next change like marking does. Removing
-   the last one cancels the rebase, as esc does. Every source gets the same
-   -r/-s/-b flag, as with marks."
+(defn- start-pick
+  "Enters pick mode with `sources` as the changes to rebase or squash. Like a
+   chained r or s, steps past the cursor's change when it's one of them, so
+   enter right away targets the next change."
+  [state action sources]
+  (if (empty? sources)
+    [(error state "No change at cursor") []]
+    (let [state (assoc state :app/mode {:mode/type :pick
+                                        :mode/action action
+                                        :mode/sources (ids sources)
+                                        :mode/source-flag "-r"})]
+      [(cond-> state
+         (some #{(:change/id (cursor-entry state))} (ids sources)) next-change)
+       []])))
+
+(defn- toggle-source
+  "Adds the cursor's change to the changes being rebased or squashed, or removes
+   it when already there, then steps to the next change like marking does.
+   Removing the last one cancels the pick, as esc does. Every rebase source
+   gets the same -r/-s/-b flag, as with marks."
   [state]
   (if-let [id (:change/id (cursor-entry state))]
     (let [sources (get-in state [:app/mode :mode/sources])]
@@ -487,7 +493,7 @@
         target (cursor-entry state)]
     (case action
       :rebase (rebase state dest-flag)
-      :squash-into
+      :squash
       (cond
         (nil? target) [(error state "No change at cursor") []]
         (some #{(:change/id target)} sources) [(error state "Can't squash a change into itself") []]
@@ -643,21 +649,8 @@
                            [:abandon (ids ts)])
                   []]))
     :absorb (with-entry state #(run-jj state ["absorb" "--from" (:change/id %)] {:label "Absorbing"}))
-    :squash (with-entry state
-              (fn [entry]
-                (let [marked (remove #(= (:change/id entry) (:change/id %)) (marked-entries state))]
-                  (if (seq marked)
-                    (squash state marked entry
-                            ["squash" "--from" (str/join " | " (ids marked)) "--into" (:change/id entry)])
-                    (squash state [entry] (entry-by-commit state (first (:change/parents entry)))
-                            ["squash" "-r" (:change/id entry)])))))
-    :squash-into (start-pick state :squash-into (targets state))
-    :rebase (let [[state' fx] (start-pick state :rebase (targets state))]
-              ;; Like a chained r: step past the change just made a source
-              [(cond-> state'
-                 (some #{(:change/id (cursor-entry state'))} (get-in state' [:app/mode :mode/sources]))
-                 next-change)
-               fx])
+    :squash (start-pick state :squash (targets state))
+    :rebase (start-pick state :rebase (targets state))
     :split-change (with-entry state #(run-exec state (ignore-immutable state ["jj" "split" "-r" (:change/id %)])))
     :resolve (with-entry state
                (fn [entry]
@@ -729,8 +722,11 @@
                         :mode/op op)
            []])))))
 
-(defn- picker-choice [state {:mode/keys [purpose op source bookmarks graph]} {:item/keys [value create?]}]
-  (let [state (assoc state :app/mode nil)]
+(defn- picker-choice
+  "Acts on the picked `item`. The repo chooser the picker filtered, if any,
+   stays up until the repo opens, to show an error over if it doesn't."
+  [state {:mode/keys [purpose op source bookmarks graph back]} {:item/keys [value create?]}]
+  (let [state (assoc state :app/mode back)]
     (case purpose
       :diff-tool [(info (assoc state :app/diff-tool value) (str "Diff tool: " (name value))) []]
       :branch-diff [(open-picker state :branch-base
@@ -827,12 +823,20 @@
   (let [prefix (str (str/replace dir #"/$" "") "/")]
     (if (str/starts-with? path prefix) (subs path (count prefix)) path)))
 
+(defn- repo-items
+  "Items of the repo picker for `repos`, Suggestions in the order to offer."
+  [repos now]
+  (mapv (fn [{dir :visit/dir :as visit}]
+          {:item/label dir :item/detail (visit-detail visit now) :item/value dir})
+        repos))
+
 (defn chooser
   "The repo chooser for starting outside a jj repo, in `dir`. Offers to set
    jj up in the git repo around it (`git-root`) or else in `dir`, to open the
    jj repo the git repo sits in (`parent`), and the repos under `dir`
    (`nearby`) and up to nine `recent` others (the :nearby and :others of
-   jjtui.history/nearby-first). The first nine repos get hotkeys 1-9.
+   jjtui.history/nearby-first). The first nine repos get hotkeys 1-9. Typing
+   filters all of them, recent ones past the nine included.
    Outside a git repo the first repo starts selected, so enter doesn't
    create a repo by accident."
   [{:keys [dir git-root parent nearby recent now]}]
@@ -863,13 +867,23 @@
                            :choice/label (if (= :nearby group) (relative dir repo) repo)
                            :choice/detail (visit-detail visit now)
                            :choice/action [:open repo]}))
-           repos)}))
+           repos)
+     :mode/repos (repo-items (concat nearby recent) now)}))
 
 (defn- choose [state {[op dir] :choice/action}]
   (open-repo state op dir))
 
-(defn- handle-chooser-key [state k]
-  (let [{:mode/keys [choices selected]} (:app/mode state)
+(defn- typed-char
+  "The character a key press types, if it's a plain printable one."
+  [{:keys [key ctrl alt]}]
+  (when (and (string? key) (= 1 (count key)) (not= " " key) (not ctrl) (not alt))
+    key))
+
+(defn- handle-chooser-key
+  "j/k/q and the hotkeys act on the chooser; any other character starts the
+   repo picker over all offered repos, filtered by it."
+  [state k msg]
+  (let [{:mode/keys [choices selected repos] :as mode} (:app/mode state)
         clamp #(max 0 (min % (dec (count choices))))]
     (cond
       (#{"q" "escape"} k) [state [{:fx/type :quit}]]
@@ -878,7 +892,11 @@
       (= "enter" k) (choose state (get choices selected))
       :else (if-let [choice (first (filter #(= k (:choice/key %)) choices))]
               (choose state choice)
-              [state []]))))
+              (if (and (seq repos) (typed-char msg))
+                (let [state (open-picker state :repo "Open repo" repos :mode/back mode)
+                      [in _] (ti/text-input-update (get-in state [:app/mode :mode/input]) msg)]
+                  [(assoc-in state [:app/mode :mode/input] in) []])
+                [state []])))))
 
 (defn- repo-opened
   "Switches to the opened repo: its state starts fresh and its log loads."
@@ -915,7 +933,8 @@
       (and rebase? (= "b" k)) (finish-pick state "-B")
       (and rebase? (= "s" k))
       [(update-in state [:app/mode :mode/source-flag] {"-r" "-s" "-s" "-b" "-b" "-r"}) []]
-      (and rebase? (= "r" k)) (toggle-rebase-source state)
+      ;; The key that started the pick adds sources, as a chained r or s
+      (= k (if rebase? "r" "s")) (toggle-source state)
       search-step (perform state search-step)
       (contains? nav-actions action) (perform state action)
       :else [state []])))
@@ -925,7 +944,7 @@
         matches (picker-matches mode)
         clamp #(max 0 (min % (dec (count matches))))]
     (cond
-      (= "escape" k) [(assoc state :app/mode nil) []]
+      (= "escape" k) [(assoc state :app/mode (:mode/back mode)) []]
       (= "enter" k) (if-let [item (get matches (clamp (:mode/selected mode)))]
                       (picker-choice state mode item)
                       [state []])
@@ -993,7 +1012,7 @@
   (let [state (assoc state :app/message nil)
         mode (:app/mode state)]
     (case (:mode/type mode)
-      :no-repo (handle-chooser-key state k)
+      :no-repo (handle-chooser-key state k msg)
       :help (handle-help-key state k msg)
       :pick (handle-pick-key state k)
       :picker (handle-picker-key state k msg)
@@ -1100,10 +1119,7 @@
   [state {:msg/keys [repos now]}]
   (if (empty? repos)
     [(info state "No other repos visited yet") []]
-    [(open-picker (assoc state :app/message nil) :repo "Switch repo"
-                  (mapv (fn [{dir :visit/dir :as visit}]
-                          {:item/label dir :item/detail (visit-detail visit now) :item/value dir})
-                        repos))
+    [(open-picker (assoc state :app/message nil) :repo "Switch repo" (repo-items repos now))
      []]))
 
 (defn after-exec

@@ -19,10 +19,10 @@ of jj's own colored graph log. Built with [babashka](https://babashka.org) and
   diff.gif       megamerge  j/k with the pane following, tab/i for file lists, enter on a
                             file, v to switch tool, D to diff feature/tags against trunk
   describe.gif   basic      d, edit subject, enter; then d + ctrl+e for the full editor
-  squash.gif     basic      m m on two changes, s on a third; then S and pick a target
+  squash.gif     basic      s on a change, s on a second, enter on a third; then s enter into the parent
   rebase.gif     megamerge  r on docs/usage, r r to add sources, s to cycle -r/-s/-b,
                             a / b / enter to land after / before / onto
-  split.gif      basic      X on the WIP change, pick hunks, back in the log
+  split.gif      basic      S on the WIP change, pick hunks, back in the log
   resolve.gif    conflict   tab to open the conflicted change, M on cart.clj, merge, return
   switch.gif     any        w for the recent repos / workspaces picker, / to search
 -->
@@ -64,11 +64,17 @@ automatically when installed; switch between them with `v`.
 
 ### Squashing and absorbing
 
-`s` squashes the marked changes into the one under the cursor, or the cursor
-into its parent when nothing is marked. `S` lets you pick the destination in
-the log. `A` absorbs a change into the ancestors that last touched its lines.
+`s` enters pick mode, like rebasing: the cursor steps to the next change, so
+`s enter` squashes into the change below. Move to another target first, or
+press `s` on more changes to squash several at once; with marks, the marked
+changes are squashed. `A` absorbs a change into the ancestors that last
+touched its lines.
 
-<img src="docs/media/squash.gif" alt="Marking two changes and squashing them into a third" width="800">
+When both changes have a description, jj opens your editor to combine them.
+To cancel the squash from there, quit with an error (`:cq` in Vim): quitting
+without saving keeps the combined text and squashes anyway.
+
+<img src="docs/media/squash.gif" alt="Squashing two changes into a third in pick mode" width="800">
 
 ### Rebasing
 
@@ -81,7 +87,7 @@ several at once, and `s` to cycle between moving the revision, its descendants
 
 ### Splitting
 
-`X` runs `jj split` on the change under the cursor with your configured diff
+`S` runs `jj split` on the change under the cursor with your configured diff
 editor, then drops you back in the log with both halves visible.
 
 <img src="docs/media/split.gif" alt="Splitting a change interactively" width="800">
@@ -102,7 +108,8 @@ change, or for just the file under the cursor when its file list is expanded.
 - `L` changes the log revset on the fly; `!` toggles `--ignore-immutable`.
 - `u` / `U` undo and redo through the operation log.
 - Outside a jj repo, jjtui offers to set jj up there, or to open one of the jj
-  repos under the current directory or another recently visited one.
+  repos under the current directory or another recently visited one. Start
+  typing to filter them in the same picker `w` uses.
 
 <img src="docs/media/switch.gif" alt="Switching between recent repositories and workspaces" width="800">
 
@@ -132,9 +139,9 @@ Press `?` for the full keymap.
 | `j` `k` | move | `d` | describe | `b` | set bookmark |
 | `g` `G` | first / last | `n` `N` | new / new after, before | `p` `P` | push |
 | `@` | working copy | `e` | edit | `f` `F` | fetch / pull |
-| `/` | search | `s` `S` | squash / squash into | `w` | switch repo |
+| `/` | search | `s` | squash | `w` | switch repo |
 | `tab` `i` | file lists | `r` | rebase | `L` | set revset |
-| `\|` | diff pane | `X` | split | `u` `U` | undo / redo |
+| `\|` | diff pane | `S` | split | `u` `U` | undo / redo |
 | `enter` | open diff | `M` | resolve | `m` | mark |
 
 All bindings, with filtering: [docs → Keybindings](https://yannvanhalewyn.github.io/jujutsu-tui/#keys).

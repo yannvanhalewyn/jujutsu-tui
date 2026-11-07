@@ -252,7 +252,7 @@ ln -s $(pwd)/bin/jjtui ~/bin/jjtui</pre></div>
         <div>
           <h3 style="margin-top:0">Run (anywhere, ideally inside a jj repo)</h3>
           <div class="code"><button class="copy" type="button">Copy</button><pre data-sh>jjtui [-r REVSET] [--config PATH]</pre></div>
-          <p class="muted">Outside a jj repo, jjtui opens a chooser. <kbd>i</kbd> sets jj up: in a git repo it runs <code>jj git init --colocate</code> in the git repo's root (not the directory you started in), elsewhere <code>jj git init</code> in the current directory. In a git repo inside a jj repo, <kbd>p</kbd> opens that jj repo. Below come the jj repos under the current directory, visited ones by frecency and then the ones found directly inside it, followed by other recently visited repos; <kbd>1</kbd>–<kbd>9</kbd> open the first nine, <kbd>j</kbd>/<kbd>k</kbd> and <kbd>enter</kbd> any of them.</p>
+          <p class="muted">Outside a jj repo, jjtui opens a chooser. <kbd>i</kbd> sets jj up: in a git repo it runs <code>jj git init --colocate</code> in the git repo's root (not the directory you started in), elsewhere <code>jj git init</code> in the current directory. In a git repo inside a jj repo, <kbd>p</kbd> opens that jj repo. Below come the jj repos under the current directory, visited ones by frecency and then the ones found directly inside it, followed by other recently visited repos; <kbd>1</kbd>–<kbd>9</kbd> open the first nine, <kbd>j</kbd>/<kbd>k</kbd> and <kbd>enter</kbd> any of them. Typing any other key opens the <kbd>w</kbd> repo picker over all of them, recent ones past the first nine included, filtered by what you type; <kbd>esc</kbd> goes back to the chooser.</p>
         </div>
       </div>
       <h3>Develop</h3>
@@ -269,7 +269,7 @@ bb seed &lt;recipe&gt; [dir] # build a throwaway demo repo, default /tmp/jjtui-&
         <li><b>Log pane</b> — jj's own colored graph log (<code>jj log</code> with your <code>templates.log</code>, default revset or <code>-r</code>). The cursor is a highlighted change block; the gutter shows <code>●</code> for marked changes.</li>
         <li><b>Inline file lists</b> under each change (status letter M/A/D/R/C + path), via <kbd>tab</kbd> for one change or <kbd>shift+tab</kbd> / <kbd>i</kbd> for all. File rows are selectable.</li>
         <li><b>Split diff pane</b> on the right (log | diff) that follows the cursor, rendered by a configurable preview command.</li>
-        <li><b>Status bar</b> — mode, mark count, <code>--ignore-immutable</code> flag, revset, active diff tool, last message.</li>
+        <li><b>Status bar</b> — mode, mark count, <code>--ignore-immutable</code> flag, revset, active diff tool, repo name, last message.</li>
         <li><b>Bottom panel</b> for menus, pickers and prompts; <kbd>?</kbd> shows a full help overlay. <kbd>d</kbd> floats a small describe popup over the log instead.</li>
         <li><b>External / interactive commands</b> (diff tools, <code>$EDITOR</code> via <code>jj describe --editor</code>, <code>jj split</code>, <code>jj squash</code> that may open an editor) suspend the TUI, run in the real terminal, then the TUI resumes and refreshes.</li>
       </ul>
@@ -444,12 +444,12 @@ const ROADMAP = [
   { title: 'External diff tools + picker', area: 'diff', status: 'done', notes: 'enter opens the active tool (file row wins over marks); v picks among :diff-tools; {:cmd … :wait? true} map form; presets for difft, delta, diff-so-fancy, meld, kdiff3, code when on PATH.' },
   { title: 'Branch diff picker', area: 'diff', status: 'done', notes: 'D: the cursor change first, then the bookmarks; then a base picker (the bookmarks it stacks on, tagged "(parent)" and the default, read from an in-memory graph of trunk()..(bookmarks() | cursor); then trunk(), the other bookmarks, then the loaded changes, grepped like /); $revset = fork_point(base | B)..B.' },
   { title: 'Rebase pick mode', area: 'operations', status: 'done', notes: 'r: enter/o onto, a after, b before, r adds/removes the change at the cursor, s cycles -r → -s → -b (applied to every source).' },
-  { title: 'Squash', area: 'operations', status: 'done', notes: 's into parent or marks into cursor (--from "a | b"); S into a picked target. Background unless descriptions need combining.' },
+  { title: 'Squash pick mode', area: 'operations', status: 'done', notes: 's: like r, steps past the source; enter/o squashes into the target (jj squash --from "a | b" --into T), s adds/removes the change at the cursor as a source. Background unless descriptions need combining.' },
   { title: 'Describe popup', area: 'operations', status: 'done', notes: 'd opens a popup prefilled with the first line (the rest of the description is kept); enter runs jj describe -m, ctrl+e hands the text to jj describe --editor, suspending the TUI.' },
   { title: 'New / N menu', area: 'operations', status: 'done', notes: 'n new (merge with marks); N: a insert after, b insert before, e toggle --no-edit.' },
   { title: 'Abandon with confirm', area: 'operations', status: 'done', notes: 'a: confirm, then jj abandon X…' },
   { title: 'Absorb', area: 'operations', status: 'done', notes: 'A: jj absorb --from X' },
-  { title: 'Split', area: 'operations', status: 'done', notes: 'X: jj split -r X (interactive).' },
+  { title: 'Split', area: 'operations', status: 'done', notes: 'S: jj split -r X (interactive).' },
   { title: 'Undo / redo', area: 'operations', status: 'done', notes: 'u / U: jj undo / jj redo' },
   { title: 'Bookmarks: set / create / delete / rename', area: 'bookmarks', status: 'done', notes: 'b fuzzy picker (set --allow-backwards or create); B menu: d delete, r rename.' },
   { title: 'Push / fetch / pull', area: 'remote', status: 'done', notes: 'p push -r; P push the bookmarks on X (else pick an unpushed one); f fetch; F pull the bookmarks on X (else pick a remote one).' },
@@ -511,7 +511,7 @@ const KEYMAP = [
     { k: 'm / space', d: 'toggle mark on change, move down' },
     { k: 'c', d: 'clear marks' },
     { k: 'esc', d: 'clear marks (when no mode or search is active)' },
-  ], note: 'Batch semantics: with marks, `enter` (combined diff), `n` (merge: new change with all marks as parents), `a` (abandon all), `r` (rebase marks), `s` (squash marks into cursor change), `S` (squash marks into picked target), `p`/`P` (push) and `F` (pull) operate on the marks; otherwise on the cursor change. Marks are cleared after mutating batch ops.' },
+  ], note: 'Batch semantics: with marks, `enter` (combined diff), `n` (merge: new change with all marks as parents), `a` (abandon all), `r` (rebase marks), `s` (squash marks into a picked target), `p`/`P` (push) and `F` (pull) operate on the marks; otherwise on the cursor change. Marks are cleared after mutating batch ops.' },
   { id: 'ops', title: 'Change operations', sub: 'mnemonic', cols: ['Key', 'Mnemonic', 'jj command'], rows: [
     { k: 'd', m: 'describe', d: 'popup editing the first line of X\'s description (the rest is kept): enter = `jj describe -r X -m …`, ctrl+e = `jj describe -r X --editor -m …` (jj\'s configured editor, e.g. $EDITOR), esc = cancel' },
     { k: 'n', m: 'new', d: '`jj new X` / `jj new M1 M2 …`' },
@@ -519,10 +519,9 @@ const KEYMAP = [
     { k: 'e', m: 'edit', d: '`jj edit X`' },
     { k: 'a', m: 'abandon', d: 'confirm, `jj abandon X…`' },
     { k: 'A', m: 'absorb', d: '`jj absorb --from X`' },
-    { k: 's', m: 'squash', d: 'no marks: `jj squash -r X` (into parent); marks: `jj squash --from "M1 | M2 …" --into X`. Runs in the background unless two descriptions need combining, then jj opens $EDITOR' },
-    { k: 'S', m: 'Squash into…', d: 'pick target, `jj squash --from X|"M1 | M2 …" --into T`' },
+    { k: 's', m: 'squash', d: 'pick target mode, stepping past the cursor\'s change when it is a source (so `s enter` squashes into the next change): enter/o = `jj squash --from X|"M1 | M2 …" --into T`, s = add/remove the change at the cursor as a source and step to the next change (removing the last one cancels). Runs in the background unless two descriptions need combining, then jj opens $EDITOR' },
     { k: 'r', m: 'rebase', d: 'pick destination mode, stepping past the cursor\'s change when it is a source: enter/o = onto (`-d`), a = after (`-A`), b = before (`-B`), r = add/remove the change at the cursor as a source and step to the next change (like marks; removing the last one cancels), s = cycle source mode `-r`→`-s`→`-b`, applied to every source' },
-    { k: 'X', m: 'split', d: '`jj split -r X` (interactive)' },
+    { k: 'S', m: 'Split', d: '`jj split -r X` (interactive)' },
     { k: 'M', m: 'Merge tool', d: '`jj resolve -r X [file]` (interactive; on a file row only that file). Errors without suspending when X has no conflicts' },
     { k: 'u / U', m: 'undo / redo', d: '`jj undo` / `jj redo`' },
     { k: 'b', m: 'bookmark', d: 'fuzzy picker of bookmarks; enter moves selected bookmark to X (`jj bookmark set --allow-backwards`), or creates the typed name (`jj bookmark create`; the "+ create" item is listed after the matches)' },
@@ -1128,13 +1127,9 @@ $('#mods').innerHTML = MODULES.map(([n, d]) => '<div class="mod"><h4>' + esc(n) 
       case 'a': { const t = targets();
         S.mode = 'confirm'; S.confirm = { text: 'Abandon ' + ids(t).join(', ') + '?', yes: () => run('jj abandon ' + ids(t).join(' ') + ii(), { touched: t, after: () => S.marks.clear() }) }; break; }
       case 'A': run('jj absorb --from ' + c.id, {}); break;
-      case 's':
-        if (!S.marks.size) squash('jj squash -r ' + c.id + ii(), [S.cur.ci, c.parent].filter(x => x != null));
-        else { const t = targets().filter(i => i !== S.cur.ci); if (t.length) squash('jj squash --from ' + revsetArg(t) + ' --into ' + c.id + ii(), t.concat([S.cur.ci])); }
-        break;
-      case 'S': S.mode = 'pick'; S.pick = { kind: 'squash', src: targets() }; S.cur.fi = -1; break;
+      case 's': S.mode = 'pick'; S.pick = { kind: 'squash', src: targets() }; S.cur.fi = -1; if (S.pick.src.includes(S.cur.ci)) moveChange(1); break;
       case 'r': S.mode = 'pick'; S.pick = { kind: 'rebase', src: targets(), srcMode: '-r' }; S.cur.fi = -1; if (S.pick.src.includes(S.cur.ci)) moveChange(1); break;
-      case 'X': run('jj split -r ' + c.id + ii(), { interactive: true, touched: [S.cur.ci] }); break;
+      case 'S': run('jj split -r ' + c.id + ii(), { interactive: true, touched: [S.cur.ci] }); break;
       case 'M':
         if (!c.conflict) msg(c.id + ' has no conflicts', 'err');
         else run('jj resolve -r ' + c.id + (S.cur.fi >= 0 ? ' ' + c.files[S.cur.fi][1] : '') + ii(), { interactive: true, touched: [S.cur.ci], after: () => { c.conflict = false; c.g1 = c.g1.replace('×', '○'); } });
@@ -1187,20 +1182,21 @@ $('#mods').innerHTML = MODULES.map(([n, d]) => '<div class="mod"><h4>' + esc(n) 
       case 'G': S.cur = { ci: CH.length - 1, fi: -1 }; return;
       case 'esc': closeModal(); msg('cancelled'); return;
     }
+    // The key that started the pick adds or removes sources, stepping on like marks
+    if (key === (P.kind === 'rebase' ? 'r' : 's')) {
+      if (!P.src.includes(S.cur.ci)) P.src = P.src.concat([S.cur.ci]);
+      else if (P.src.length === 1) { closeModal(); msg('cancelled'); return; }
+      else P.src = P.src.filter(i => i !== S.cur.ci);
+      moveChange(1); return;
+    }
     if (P.kind === 'rebase') {
       const flag = { enter: '-d', o: '-d', a: '-A', b: '-B' }[key];
       if (key === 's') { P.srcMode = { '-r': '-s', '-s': '-b', '-b': '-r' }[P.srcMode]; return; }
-      if (key === 'r') {
-        if (!P.src.includes(S.cur.ci)) P.src = P.src.concat([S.cur.ci]);
-        else if (P.src.length === 1) { closeModal(); msg('cancelled'); return; }
-        else P.src = P.src.filter(i => i !== S.cur.ci);
-        moveChange(1); return;
-      }
       if (!flag) return;
       if (P.src.includes(S.cur.ci)) { msg("Can't rebase a change onto itself", 'err'); return; }
       closeModal();
       run('jj rebase ' + P.src.map(i => P.srcMode + ' ' + CH[i].id).join(' ') + ' ' + flag + ' ' + dest.id + ii(), { touched: P.src, after: () => S.marks.clear() });
-    } else if (key === 'enter') {
+    } else if (key === 'enter' || key === 'o') {
       const src = P.src.filter(i => i !== S.cur.ci);
       if (!src.length) { msg("Can't squash a change into itself", 'err'); return; }
       closeModal();
@@ -1378,7 +1374,7 @@ $('#mods').innerHTML = MODULES.map(([n, d]) => '<div class="mod"><h4>' + esc(n) 
         ? span('c-org c-b', 'rebase ' + P.srcMode + ' ' + esc(src)) + ' → pick destination  ' +
           span('c-blub', 'enter/o') + ' onto · ' + span('c-blub', 'a') + ' after · ' + span('c-blub', 'b') + ' before · ' +
           span('c-blub', 'r') + ' add/remove source · ' + span('c-blub', 's') + ' source mode (' + P.srcMode + ') · ' + span('c-blub', 'esc') + ' cancel'
-        : span('c-org c-b', 'squash ' + esc(src)) + ' → pick target  ' + span('c-blub', 'enter') + ' squash into · ' + span('c-blub', 'esc') + ' cancel';
+        : span('c-org c-b', 'squash ' + esc(src)) + ' → pick target  ' + span('c-blub', 'enter/o') + ' squash into · ' + span('c-blub', 's') + ' add/remove source · ' + span('c-blub', 'esc') + ' cancel';
     } else if (S.mode === 'picker') {
       const p = S.picker, m = pickerMatches();
       h = span('c-org c-b', esc(p.title)) + '  ' + span('c-blub', '> ') + esc(p.query) + span('c-wht', '▏') + '\n' +

@@ -53,6 +53,16 @@
    [:choice/action {:doc "[:init git-root] to colocate, [:create dir] or [:open dir]"}
     [:tuple [:enum :init :create :open] :string]]])
 
+(def NoRepo
+  "The repo chooser, the mode when jjtui starts outside a jj repo."
+  [:map
+   [:mode/type [:= :no-repo]]
+   [:mode/dir {:doc "Where jjtui started, outside any jj repo"} :string]
+   [:mode/git-root {:doc "The git repo without jj around :mode/dir"} [:maybe :string]]
+   [:mode/choices [:vector Choice]]
+   [:mode/repos {:doc "Every repo offered, nearby ones first, for typing to filter"} [:vector PickerItem]]
+   [:mode/selected :int]])
+
 (def Mode
   "The modal interaction in progress, on top of normal mode."
   [:multi {:dispatch :mode/type}
@@ -62,7 +72,7 @@
            [:mode/search {:doc "Filters the bindings; focused while typing"} TextInput]]]
    [:pick [:map
            [:mode/type [:= :pick]]
-           [:mode/action [:enum :rebase :squash-into]]
+           [:mode/action [:enum :rebase :squash]]
            [:mode/sources {:doc "Change ids"} [:vector :string]]
            [:mode/source-flag [:enum "-r" "-s" "-b"]]]]
    [:picker [:map
@@ -75,7 +85,8 @@
              [:mode/op {:optional true} [:enum :delete :rename]]
              [:mode/source {:optional true :doc "The bookmark or commit being diffed, while picking its base"} :string]
              [:mode/bookmarks {:optional true :doc "Of the branch diff, offered again as its bases"} [:vector jj/Bookmark]]
-             [:mode/graph {:optional true :doc "Of the branch diff, to suggest the parent bookmarks as bases"} graph/Graph]]]
+             [:mode/graph {:optional true :doc "Of the branch diff, to suggest the parent bookmarks as bases"} graph/Graph]
+             [:mode/back {:optional true :doc "The repo chooser the picker filters, returned to on escape"} NoRepo]]]
    [:menu [:map
            [:mode/type [:= :menu]]
            [:mode/purpose [:enum :new :bookmark]]
@@ -105,12 +116,7 @@
              [:mode/type [:= :search]]
              [:mode/input TextInput]
              [:mode/origin {:doc "Cursor to return to on escape"} [:maybe Cursor]]]]
-   [:no-repo [:map
-              [:mode/type [:= :no-repo]]
-              [:mode/dir {:doc "Where jjtui started, outside any jj repo"} :string]
-              [:mode/git-root {:doc "The git repo without jj around :mode/dir"} [:maybe :string]]
-              [:mode/choices [:vector Choice]]
-              [:mode/selected :int]]]])
+   [:no-repo NoRepo]])
 
 (def DiffTarget
   "What a diff applies to. Tools that need commit ids get :target/from-sha
@@ -187,7 +193,9 @@
     [:app/dark-known {:optional true :doc "dark? carried across restarts"} [:maybe :boolean]]
     [:app/exec [:maybe Exec]]]
    [:fn {:error/message "no repo is open only while choosing one"}
-    #(or (:app/repo %) (= :no-repo (get-in % [:app/mode :mode/type])))]])
+    #(or (:app/repo %)
+         (= :no-repo (get-in % [:app/mode :mode/type]))
+         (get-in % [:app/mode :mode/back]))]])
 
 ;; ---------------------------------------------------------------------------
 ;; Log

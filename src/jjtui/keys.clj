@@ -53,10 +53,9 @@
      [["e"] :edit "Edit change"]
      [["a"] :abandon "Abandon"]
      [["A"] :absorb "Absorb into ancestors"]
-     [["s"] :squash "Squash (marks into cursor)"]
-     [["S"] :squash-into "Squash into… (pick)"]
+     [["s"] :squash "Squash (pick target)"]
+     [["S"] :split-change "Split (interactive)"]
      [["r"] :rebase "Rebase (pick destination)"]
-     [["X"] :split-change "Split (interactive)"]
      [["M"] :resolve "Resolve conflicts (merge tool)"]
      [["u"] :undo "Undo"]
      [["U"] :redo "Redo"]
@@ -84,7 +83,7 @@
 
 (def pick-help
   {:rebase "enter/o onto · a after · b before · r add/remove source · s source mode · esc cancel"
-   :squash-into "enter squash into · esc cancel"})
+   :squash "enter/o squash into · s add/remove source · esc cancel"})
 
 (defn display-key [k]
   (case k

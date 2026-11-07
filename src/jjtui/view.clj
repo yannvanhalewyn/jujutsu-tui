@@ -2,6 +2,7 @@
   "Renders the state to a string. The layout helpers (log-width, panel-lines)
    are also used by jjtui.app to size scrolling, so the two can't disagree."
   (:require
+   [babashka.fs :as fs]
    [charm.components.text-input :as ti]
    [charm.style.core :as style]
    [charm.style.overlay :as overlay]
@@ -324,11 +325,11 @@
                                      :else "/ search · j/k scroll · esc/q/? close"))
                (message-lines state) (dim "(see message above)")
                msg (if (= :error level) (fg 1 text) text)
-               (= :no-repo type) (dim "j/k move · enter or key select · q quit")
+               (= :no-repo type) (dim "j/k move · enter or key select · type to filter · q quit")
                (get-in state [:app/repo :repo/loading?]) (dim "loading…")
                (get-in state [:app/repo :repo/search]) (dim "n/N next/prev match · esc clear search · ? help")
                :else (dim "? help"))
-        {:repo/keys [marks ignore-immutable? revset search]} (:app/repo state)
+        {:repo/keys [dir marks ignore-immutable? revset search]} (:app/repo state)
         right (str/join "  "
                         (remove nil?
                                 [(when (and search (not= :search type))
@@ -336,7 +337,8 @@
                                  (when (seq marks) (fg 5 (str "● " (count marks) " marked")))
                                  (when ignore-immutable? (fg 1 "!immutable"))
                                  (when revset (str (dim "revset ") revset))
-                                 (str (dim "diff ") (name (:app/diff-tool state)))]))
+                                 (str (dim "diff ") (name (:app/diff-tool state)))
+                                 (some-> dir fs/file-name bold)]))
         width (:app/width state)
         right-w (width-of right)
         left-space (max 0 (- width (width-of badge) 1 right-w 1))
@@ -433,10 +435,10 @@
 ;; Repo chooser
 
 (defn- chooser-screen
-  "The chooser's lines, scrolled so the selected choice stays within
-   `height`."
-  [state height]
-  (let [{:mode/keys [dir git-root choices selected]} (:app/mode state)
+  "The lines of the chooser `mode`, scrolled so the selected choice stays
+   within `height`."
+  [state mode height]
+  (let [{:mode/keys [dir git-root choices selected]} mode
         width (:app/width state)
         line (fn [i {:choice/keys [key label detail]}]
                (let [s (str (bold (fg 3 (or key " "))) "  " label "  " (dim detail))]
@@ -470,17 +472,20 @@
         body-h (max 1 (- height 1 (count panel)))
         lw (log-width state)
         cursor-idx (st/cursor-index state)
-        body (case (get-in state [:app/mode :mode/type])
+        mode (:app/mode state)
+        body (case (:mode/type mode)
                :help (help-screen state body-h)
-               :no-repo (chooser-screen state body-h)
-               (let [left (log-lines state cursor-idx body-h lw)]
-                 (if (:app/split? state)
-                   (let [pw (- width lw 1)
-                         right (vec (preview-lines state body-h pw))
-                         left (vec left)]
-                     (for [i (range body-h)]
-                       (str (pad (get left i "") lw) (dim "│") (get right i ""))))
-                   left)))
+               :no-repo (chooser-screen state mode body-h)
+               (if-let [chooser (:mode/back mode)]
+                 (chooser-screen state chooser body-h)
+                 (let [left (log-lines state cursor-idx body-h lw)]
+                   (if (:app/split? state)
+                     (let [pw (- width lw 1)
+                           right (vec (preview-lines state body-h pw))
+                           left (vec left)]
+                       (for [i (range body-h)]
+                         (str (pad (get left i "") lw) (dim "│") (get right i ""))))
+                     left))))
         body (take body-h (concat body (repeat "")))
         body (if (= :describe (get-in state [:app/mode :mode/type])) (with-popup state body) body)]
     (str/join "\n" (concat body panel [(status-line state)]))))
