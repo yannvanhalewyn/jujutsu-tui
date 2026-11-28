@@ -337,7 +337,6 @@
                    (when (seq marks) (fg 5 (str "● " (count marks) " marked")))
                    (when ignore-immutable? (fg 1 "!immutable"))
                    (when revset (str (dim "revset ") revset))
-                   (str (dim "diff ") (name (:app/diff-tool state)))
                    (some-> dir fs/file-name bold)]))
         width (:app/width state)
         right-w (width-of right)

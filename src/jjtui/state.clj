@@ -249,15 +249,18 @@
 
 (defn- change-match
   "How the trimmed, lower case `q` matches the change: :id when its change or
-   commit id starts with q, :description when its description contains q."
-  [q {:change/keys [id commit-id full-description]}]
+   commit id starts with q, :description when its description contains q,
+   :bookmark when it has a bookmark containing 'q'"
+  [q {:change/keys [id commit-id full-description bookmarks]}]
   (cond
     (or (str/starts-with? id q) (str/starts-with? commit-id q)) :id
-    (str/includes? (str/lower-case full-description) q) :description))
+    (str/includes? (str/lower-case full-description) q) :description
+    (str/includes? (str/lower-case (str/join " " bookmarks)) q) :bookmark))
 
 (defn search-matches
   "Indices into :log/entries of the changes matching `query`, in log order: a
-   change or commit id starting with it, or a description containing it,
+   change or commit id starting with it, a description containing it, or when
+   it has a matching bookmark
    ignoring case."
   [state query]
   (let [q (str/lower-case (str/trim (str query)))]
@@ -314,6 +317,7 @@
       0
       (case (change-match (str/lower-case query) change)
         :id 0
+        :bookmark 100
         :description 1000
         nil))
     (fuzzy-score query (:item/label item))))
