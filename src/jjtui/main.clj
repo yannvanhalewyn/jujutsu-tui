@@ -1,16 +1,16 @@
 (ns jjtui.main
   (:require
-   [babashka.process :as p]
-   [charm.program :as program]
-   [clojure.string :as str]
-   [jjtui.app :as app]
-   [jjtui.config :as config]
-   [jjtui.effects :as effects]
-   [jjtui.history :as history]
-   [jjtui.repo :as repo]
-   [jjtui.view :as view])
+    [babashka.process :as p]
+    [charm.program :as program]
+    [clojure.string :as str]
+    [jjtui.app :as app]
+    [jjtui.config :as config]
+    [jjtui.effects :as effects]
+    [jjtui.history :as history]
+    [jjtui.repo :as repo]
+    [jjtui.view :as view])
   (:import
-   [org.jline.terminal TerminalBuilder]))
+    [org.jline.terminal TerminalBuilder]))
 
 (def usage
   "Usage: jjtui [options]
@@ -91,8 +91,8 @@ Press ? inside the TUI for keybindings.")
       :choose (let [{:keys [dir git-root parent]} found
                     now (System/currentTimeMillis)
                     visited (history/suggestions (history/read-visits (history/default-path))
-                                                 now
-                                                 (set (remove nil? [git-root parent])))
+                              now
+                              (set (remove nil? [git-root parent])))
                     {:keys [nearby others]} (history/nearby-first visited (repo/child-repos dir) dir)]
                 (init {:mode (app/chooser {:dir dir :git-root git-root :parent parent
                                            :nearby nearby :recent others :now now})})))))
@@ -107,7 +107,7 @@ Press ? inside the TUI for keybindings.")
             (run! println (:errors opts))
             (println)
             (println usage))
-          (System/exit 2))
+        (System/exit 2))
 
       :else
       (let [{:keys [config error]} (config/load-config (:config opts))

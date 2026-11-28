@@ -71,10 +71,10 @@
 (def keymap
   "key name -> action"
   (into {}
-        (for [[_ bindings] groups
-              [ks action] bindings
-              k ks]
-          [k action])))
+    (for [[_ bindings] groups
+          [ks action] bindings
+          k ks]
+      [k action])))
 
 (def search-keymap
   "Keys acting on the active search, ahead of the keymap: without one, n and

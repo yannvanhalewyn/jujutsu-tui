@@ -1,31 +1,31 @@
 (ns jjtui.app-test
   (:require
-   [charm.components.text-input :as ti]
-   [charm.message :as msg]
-   [clojure.string :as str]
-   [clojure.test :refer [deftest is testing]]
-   [jjtui.app :as app]
-   [jjtui.config :as config]
-   [jjtui.effects :as effects]
-   [jjtui.graph :as graph]
-   [jjtui.log :as log]
-   [jjtui.log-test :refer [file-line marker]]
-   [jjtui.state :as st]
-   [jjtui.view :as view]
-   [malli.core :as m]
-   [malli.error :as me]))
+    [charm.components.text-input :as ti]
+    [charm.message :as msg]
+    [clojure.string :as str]
+    [clojure.test :refer [deftest is testing]]
+    [jjtui.app :as app]
+    [jjtui.config :as config]
+    [jjtui.effects :as effects]
+    [jjtui.graph :as graph]
+    [jjtui.log :as log]
+    [jjtui.log-test :refer [file-line marker]]
+    [jjtui.state :as st]
+    [jjtui.view :as view]
+    [malli.core :as m]
+    [malli.error :as me]))
 
 (def log-output
   (str/join "\n"
-            [(str "@  " (marker {:id "wwww" :commit "cw" :parents ["cb"] :wc? true}) "wwww")
-             "│  (no description set)"
-             (str "○  " (marker {:id "bbbb" :commit "cb" :parents ["ca"] :description "B" :bookmarks ["feat"] :conflict? true}) "bbbb")
-             "│  B"
-             (file-line "│  " "modified" "b.clj")
-             (str "○  " (marker {:id "aaaa" :commit "ca" :parents ["cm"] :description "A" :full-description "A  Fixes the Login bug"}) "aaaa")
-             "│  A"
-             (str "◆  " (marker {:id "mmmm" :commit "cm" :parents [] :immutable? true :description "M"}) "mmmm")
-             "│  M"]))
+    [(str "@  " (marker {:id "wwww" :commit "cw" :parents ["cb"] :wc? true}) "wwww")
+     "│  (no description set)"
+     (str "○  " (marker {:id "bbbb" :commit "cb" :parents ["ca"] :description "B" :bookmarks ["feat"] :conflict? true}) "bbbb")
+     "│  B"
+     (file-line "│  " "modified" "b.clj")
+     (str "○  " (marker {:id "aaaa" :commit "ca" :parents ["cm"] :description "A" :full-description "A  Fixes the Login bug"}) "aaaa")
+     "│  A"
+     (str "◆  " (marker {:id "mmmm" :commit "cm" :parents [] :immutable? true :description "M"}) "mmmm")
+     "│  M"]))
 
 (defn- checked
   "Asserts that `x` matches `schema`, returning it."
@@ -50,7 +50,7 @@
   []
   (let [s (checked st/State (assoc (app/init-state {:config (config/user->internal config/defaults)
                                                     :repo {:repo/dir "/repo" :repo/base-template "t"}})
-                                   :app/width 100 :app/height 30))
+                              :app/width 100 :app/height 30))
         [s [fx]] (app/start s)]
     (first (step s (loaded-msg (:fx/gen fx) log-output)))))
 
@@ -63,8 +63,8 @@
                       (= "enter" k) (msg/key-press :enter)
                       (= "escape" k) (msg/key-press :escape)
                       :else (msg/key-press k))))
-          [state []]
-          ks))
+    [state []]
+    ks))
 
 (defn- cursor-id [s] (:change/id (st/cursor-entry s)))
 (defn- jj-args [effects] (:fx/args (first (filter #(= :jj (:fx/type %)) effects))))
@@ -354,7 +354,7 @@
   (testing "the cursor's change diffs by its commit id"
     (is (= "fork_point(trunk() | cw)..cw"
            (some #(when (str/starts-with? % "fork_point") %)
-                 (get-in (first (press (branch-diff-loaded (loaded)) "enter" "enter")) [:app/exec :exec/argv])))))
+             (get-in (first (press (branch-diff-loaded (loaded)) "enter" "enter")) [:app/exec :exec/argv])))))
   (testing "a bookmarked one goes by its bookmark, not listed twice"
     (is (= ["feat" "main" "main@origin"] (picker-values (branch-diff-loaded (first (press (loaded) "j"))))))))
 
@@ -365,7 +365,7 @@
         s (branch-diff-loaded (loaded) g)
         labels #(take 3 (map :item/label (st/picker-matches (:app/mode (first (apply press s %))))))
         revset #(some (fn [arg] (when (str/starts-with? arg "fork_point") arg))
-                      (get-in (first (apply press s %)) [:app/exec :exec/argv]))]
+                  (get-in (first (apply press s %)) [:app/exec :exec/argv]))]
     (testing "the bookmark a change without one stacks on comes first, tagged by its name, then trunk"
       (is (= ["feat (parent)  c  d" "trunk()" "main  c  d"] (labels ["enter"]))))
     (testing "so does the parent of a picked bookmark"
@@ -377,7 +377,7 @@
   (let [[s] (press (branch-diff-loaded (loaded)) "f" "e" "a" "t" "enter")
         values #(map :item/value (st/picker-matches (:app/mode (first (apply press s %)))))
         revset #(some (fn [arg] (when (str/starts-with? arg "fork_point") arg))
-                      (get-in (first (apply press s %)) [:app/exec :exec/argv]))]
+                  (get-in (first (apply press s %)) [:app/exec :exec/argv]))]
     (testing "picking the branch offers its base: trunk, the other bookmarks, then the loaded changes"
       (is (= ["trunk()" "main" "main@origin" "cw" "cb" "ca" "cm"] (values []))))
     (testing "without a parent, enter right away diffs from the fork point with trunk"
@@ -498,12 +498,12 @@
   []
   (let [now 1000000000]
     (checked st/State
-             (app/init-state {:config (config/user->internal config/defaults)
-                              :mode (app/chooser {:dir "/work/lib"
-                                                  :git-root "/work/lib"
-                                                  :parent "/work"
-                                                  :recent [{:visit/dir "/code/other" :visit/count 3 :visit/last (- now 7200000)}]
-                                                  :now now})}))))
+      (app/init-state {:config (config/user->internal config/defaults)
+                       :mode (app/chooser {:dir "/work/lib"
+                                           :git-root "/work/lib"
+                                           :parent "/work"
+                                           :recent [{:visit/dir "/code/other" :visit/count 3 :visit/last (- now 7200000)}]
+                                           :now now})}))))
 
 (deftest chooser-test
   (let [s (choosing)]
@@ -537,13 +537,13 @@
         visit (fn [dir] {:visit/dir dir :visit/count 1 :visit/last now})
         chooser (fn [nearby recent]
                   (checked st/State
-                           (app/init-state {:config (config/user->internal config/defaults)
-                                            :mode (app/chooser {:dir "/mq" :nearby nearby :recent recent :now now})})))
+                    (app/init-state {:config (config/user->internal config/defaults)
+                                     :mode (app/chooser {:dir "/mq" :nearby nearby :recent recent :now now})})))
         s (chooser [(visit "/mq/dash") {:visit/dir "/mq/ui"}] (map #(visit (str "/r" %)) (range 12)))
         choices (get-in s [:app/mode :mode/choices])]
     (is (= [["i" :setup "Create a jj repo here"] ["1" :nearby "dash"] ["2" :nearby "ui"] ["3" :recent "/r0"]]
            (map (juxt :choice/key :choice/group :choice/label) (take 4 choices)))
-        "repos under the start dir first, labelled relative to it")
+      "repos under the start dir first, labelled relative to it")
     (is (= "not opened yet" (:choice/detail (nth choices 2))))
     (is (= 12 (count choices)) "up to nine recent repos besides the nearby ones")
     (is (= ["9" nil nil] (map :choice/key (drop 9 choices))) "hotkeys for the first nine repos")
@@ -560,12 +560,12 @@
   (let [now 1000000000
         visit (fn [dir] {:visit/dir dir :visit/count 1 :visit/last now})
         s (checked st/State
-                   (assoc (app/init-state {:config (config/user->internal config/defaults)
-                                           :mode (app/chooser {:dir "/mq"
-                                                               :nearby [(visit "/mq/dash") {:visit/dir "/mq/ui"}]
-                                                               :recent (map #(visit (str "/r" %)) (range 12))
-                                                               :now now})})
-                          :app/width 100 :app/height 30))
+            (assoc (app/init-state {:config (config/user->internal config/defaults)
+                                    :mode (app/chooser {:dir "/mq"
+                                                        :nearby [(visit "/mq/dash") {:visit/dir "/mq/ui"}]
+                                                        :recent (map #(visit (str "/r" %)) (range 12))
+                                                        :now now})})
+              :app/width 100 :app/height 30))
         values #(map :item/value (st/picker-matches (:app/mode (first (apply press s %)))))]
     (testing "a key that isn't the chooser's starts the repo picker, filtered by it"
       (let [[p] (press s "u")]
@@ -594,4 +594,4 @@
   (is (some? (st/fuzzy-score "fl" "feature/login")))
   (is (nil? (st/fuzzy-score "lf" "feature/login")))
   (is (< (st/fuzzy-score "login" "feature/login") (st/fuzzy-score "fl" "feature/login"))
-      "a substring beats scattered characters"))
+    "a substring beats scattered characters"))

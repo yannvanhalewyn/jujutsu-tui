@@ -2,13 +2,13 @@
   "Renders the state to a string. The layout helpers (log-width, panel-lines)
    are also used by jjtui.app to size scrolling, so the two can't disagree."
   (:require
-   [babashka.fs :as fs]
-   [charm.components.text-input :as ti]
-   [charm.style.core :as style]
-   [charm.style.overlay :as overlay]
-   [clojure.string :as str]
-   [jjtui.keys :as keys]
-   [jjtui.state :as st]))
+    [babashka.fs :as fs]
+    [charm.components.text-input :as ti]
+    [charm.style.core :as style]
+    [charm.style.overlay :as overlay]
+    [clojure.string :as str]
+    [jjtui.keys :as keys]
+    [jjtui.state :as st]))
 
 ;; ---------------------------------------------------------------------------
 ;; Styling helpers
@@ -68,7 +68,7 @@
                (loop [from 0 hits #{}]
                  (if-let [at (str/index-of text q from)]
                    (recur (+ at (count q))
-                          (into hits (filter #(<= at (starts %) (+ at (count q) -1))) (range (count chars))))
+                     (into hits (filter #(<= at (starts %) (+ at (count q) -1))) (range (count chars))))
                    hits)))]
     (if (empty? hits)
       line
@@ -76,18 +76,18 @@
             (reduce (fn [{:keys [out active on? i] :as acc} t]
                       (if (style? t)
                         (assoc acc
-                               :out (cond-> (conj out t) on? (conj match-on))
-                               :active (if (re-matches #"\u001b\[0?m" t) [] (conj active t)))
+                          :out (cond-> (conj out t) on? (conj match-on))
+                          :active (if (re-matches #"\u001b\[0?m" t) [] (conj active t)))
                         (let [hit? (contains? hits i)]
                           (assoc acc
-                                 :out (conj (cond-> out
-                                              (and hit? (not on?)) (conj match-on)
-                                              (and on? (not hit?)) (into (cons reset active)))
-                                            t)
-                                 :on? hit?
-                                 :i (inc i)))))
-                    {:out [] :active [] :on? false :i 0}
-                    tokens)]
+                            :out (conj (cond-> out
+                                         (and hit? (not on?)) (conj match-on)
+                                         (and on? (not hit?)) (into (cons reset active)))
+                                   t)
+                            :on? hit?
+                            :i (inc i)))))
+              {:out [] :active [] :on? false :i 0}
+              tokens)]
         (apply str (cond-> out on? (into (cons reset active))))))))
 
 (defn- match-count
@@ -129,31 +129,31 @@
             start (max 0 (min (- sel (quot n 2)) (- (count matches) n)))
             shown (take n (drop start (map-indexed vector matches)))]
         (concat
-         [(separator state title)
-          (str (ti/text-input-view input) "  " (dim (str (count matches) "/" (count (:mode/items mode)))))]
-         (if (empty? shown)
-           [(dim "  no matches")]
-           (for [[i item] shown
-                 :let [detail (some->> (:item/detail item) (str "  ") dim)]]
-             (if (= i sel)
-               (with-bg (str (fg 5 "❯ ") (bold (:item/label item)) detail) (:selected (palette state)) (:app/width state))
-               (str "  " (:item/label item) detail))))))
+          [(separator state title)
+           (str (ti/text-input-view input) "  " (dim (str (count matches) "/" (count (:mode/items mode)))))]
+          (if (empty? shown)
+            [(dim "  no matches")]
+            (for [[i item] shown
+                  :let [detail (some->> (:item/detail item) (str "  ") dim)]]
+              (if (= i sel)
+                (with-bg (str (fg 5 "❯ ") (bold (:item/label item)) detail) (:selected (palette state)) (:app/width state))
+                (str "  " (:item/label item) detail))))))
 
       :menu
       (concat
-       [(separator state title)]
-       (for [{:option/keys [key label toggle]} (:mode/options mode)]
-         (str "  " (bold (fg 3 key)) "  "
-              (if toggle
-                (str (if (contains? (:mode/flags mode) toggle) (fg 2 "[x] ") (dim "[ ] ")) label)
-                label)))
-       [(dim "  esc cancel")])
+        [(separator state title)]
+        (for [{:option/keys [key label toggle]} (:mode/options mode)]
+          (str "  " (bold (fg 3 key)) "  "
+               (if toggle
+                 (str (if (contains? (:mode/flags mode) toggle) (fg 2 "[x] ") (dim "[ ] ")) label)
+                 label)))
+        [(dim "  esc cancel")])
 
       :confirm
       (concat
-       [(separator state "Confirm")]
-       (map #(str "  " %) (:mode/prompt mode))
-       [(str "  " (bold (fg 2 "y")) "/enter confirm   " (bold (fg 1 "n")) "/esc cancel")])
+        [(separator state "Confirm")]
+        (map #(str "  " %) (:mode/prompt mode))
+        [(str "  " (bold (fg 2 "y")) "/enter confirm   " (bold (fg 1 "n")) "/esc cancel")])
 
       :input
       [(separator state title)
@@ -171,7 +171,7 @@
 
       (when-let [lines (message-lines state)]
         (cons (separator state "Message")
-              (map #(fg 1 %) (take 10 lines)))))))
+          (map #(fg 1 %) (take 10 lines)))))))
 
 ;; ---------------------------------------------------------------------------
 ;; Describe popup
@@ -182,7 +182,7 @@
   (let [{:keys [value pos]} input
         start (max 0 (- pos (dec width)))]
     (fit (ti/text-input-view (assoc input :value (subvec value start) :pos (- pos start)))
-         width)))
+      width)))
 
 (defn- describe-popup
   "Lines of the floating describe box, `width` columns wide."
@@ -200,10 +200,10 @@
               (str (dim "╭─") (bold title) (dim (str (rule (max 0 (- width 3 (width-of title)))) "╮"))))
         more (if (str/blank? body) 0 (count (str/split-lines (str/trim body))))]
     (concat
-     [top (row (input-window input inner))]
-     (when (pos? more)
-       [(row (dim (str "+ " more " more line" (when (> more 1) "s"))))])
-     [(dim (str "╰" (rule (- width 2)) "╯"))])))
+      [top (row (input-window input inner))]
+      (when (pos? more)
+        [(row (dim (str "+ " more " more line" (when (> more 1) "s"))))])
+      [(dim (str "╰" (rule (- width 2)) "╯"))])))
 
 (defn- with-popup
   "Floats the describe box over the body lines."
@@ -214,8 +214,8 @@
         ;; Padded so no line is empty: place-overlay drops trailing empty lines
         base (str/join "\n" (map #(pad % width) body))]
     (str/split-lines (overlay/place-overlay base (str/join "\n" popup)
-                                            (max 0 (quot (- width w) 2))
-                                            (max 0 (quot (- (count body) (count popup)) 2))))))
+                       (max 0 (quot (- width w) 2))
+                       (max 0 (quot (- (count body) (count popup)) 2))))))
 
 ;; ---------------------------------------------------------------------------
 ;; Log pane
@@ -331,14 +331,14 @@
                :else (dim "? help"))
         {:repo/keys [dir marks ignore-immutable? revset search]} (:app/repo state)
         right (str/join "  "
-                        (remove nil?
-                                [(when (and search (not= :search type))
-                                   (str (fg 3 (str "/" search)) " " (dim (match-count state (st/search-matches state search)))))
-                                 (when (seq marks) (fg 5 (str "● " (count marks) " marked")))
-                                 (when ignore-immutable? (fg 1 "!immutable"))
-                                 (when revset (str (dim "revset ") revset))
-                                 (str (dim "diff ") (name (:app/diff-tool state)))
-                                 (some-> dir fs/file-name bold)]))
+                (remove nil?
+                  [(when (and search (not= :search type))
+                     (str (fg 3 (str "/" search)) " " (dim (match-count state (st/search-matches state search)))))
+                   (when (seq marks) (fg 5 (str "● " (count marks) " marked")))
+                   (when ignore-immutable? (fg 1 "!immutable"))
+                   (when revset (str (dim "revset ") revset))
+                   (str (dim "diff ") (name (:app/diff-tool state)))
+                   (some-> dir fs/file-name bold)]))
         width (:app/width state)
         right-w (width-of right)
         left-space (max 0 (- width (width-of badge) 1 right-w 1))
@@ -354,23 +354,23 @@
   [query]
   (let [terms (str/split (str/lower-case (str/trim query)) #"\s+")
         groups (concat
-                (for [[title bindings] keys/groups]
-                  [title (for [[ks _ desc] bindings]
-                           [(str/join " " (map keys/display-key ks)) desc])])
-                [["Modes" [["help" "/ search · enter done · esc clear"]
-                           ["search" "↑/↓ match · enter keep · esc back"]
-                           ["searched" "n/N match · / edit · esc clear"]
-                           ["pick" "j/k move · enter select · esc cancel"]
-                           ["rebase pick" "a after · b before · r source · s mode"]
-                           ["picker" "type to filter · ↑/↓ · enter · esc"]
-                           ["menu" "option key · esc cancel"]]]])
+                 (for [[title bindings] keys/groups]
+                   [title (for [[ks _ desc] bindings]
+                            [(str/join " " (map keys/display-key ks)) desc])])
+                 [["Modes" [["help" "/ search · enter done · esc clear"]
+                            ["search" "↑/↓ match · enter keep · esc back"]
+                            ["searched" "n/N match · / edit · esc clear"]
+                            ["pick" "j/k move · enter select · esc cancel"]
+                            ["rebase pick" "a after · b before · r source · s mode"]
+                            ["picker" "type to filter · ↑/↓ · enter · esc"]
+                            ["menu" "option key · esc cancel"]]]])
         match? (fn [title [ks desc]]
                  (let [haystack (str/lower-case (str title " " ks " " desc))]
                    (every? #(str/includes? haystack %) terms)))]
     (keep (fn [[title rows]]
             (when-let [rows (seq (filter #(match? title %) rows))]
               [title rows]))
-          groups)))
+      groups)))
 
 (defn- help-column
   "Lines of one help column: its groups stacked, keys padded to the column's
@@ -378,12 +378,12 @@
   [groups]
   (let [kw (apply max (for [[_ rows] groups [ks] rows] (width-of ks)))]
     (butlast
-     (mapcat (fn [[title rows]]
-               (concat [(bold (fg 6 title))]
-                       (for [[ks desc] rows]
-                         (str "  " (pad (fg 3 ks) kw) "  " desc))
-                       [""]))
-             groups))))
+      (mapcat (fn [[title rows]]
+                (concat [(bold (fg 6 title))]
+                  (for [[ks desc] rows]
+                    (str "  " (pad (fg 3 ks) kw) "  " desc))
+                  [""]))
+        groups))))
 
 (defn- split-columns
   "Groups split, in order, into at most `n` columns with the shortest
@@ -396,10 +396,10 @@
                            (if (and (seq cur) (> (+ (reduce + (map height cur)) (height g)) cap))
                              (conj cols [g])
                              (conj (pop cols) (conj cur g)))))
-                       [[]]
-                       groups))]
+                 [[]]
+                 groups))]
     (some #(let [cols (pack %)] (when (<= (count cols) n) cols))
-          (iterate inc (apply max (map height groups))))))
+      (iterate inc (apply max (map height groups))))))
 
 (defn- help-columns
   "The help lines, in as many content-sized columns as fit `width`."
@@ -415,7 +415,7 @@
                                   (layout 1))]
     (for [i (range (apply max (map count cols)))]
       (str/join gap (concat (map (fn [col w] (pad (get col i "") w)) (butlast cols) widths)
-                            [(get (last cols) i "")])))))
+                      [(get (last cols) i "")])))))
 
 (defn- help-screen [state height]
   (let [search (get-in state [:app/mode :mode/search])
@@ -425,9 +425,9 @@
                     (when (or (ti/focused? search) (seq query))
                       (str "  " (ti/text-input-view search))))
         lines (concat [header ""]
-                      (if (seq groups)
-                        (map #(str " " %) (help-columns (dec (:app/width state)) groups))
-                        [(dim "  no matching keys")]))
+                (if (seq groups)
+                  (map #(str " " %) (help-columns (dec (:app/width state)) groups))
+                  [(dim "  no matching keys")]))
         offset (max 0 (min (get-in state [:app/mode :mode/offset] 0) (- (count lines) height)))]
     (map #(fit % (:app/width state)) (take height (drop offset lines)))))
 
@@ -454,11 +454,11 @@
                              (str " " (bold dir) " isn't in a jj repo."))]
                       [nil (dim " Choose how to continue:")]
                       [nil ""]]
-                     (group :setup)
-                     (section (str "Repos in " dir) (group :nearby))
-                     (or (section "Recent repos" recent)
-                         [[nil ""] [nil (bold (fg 6 " Recent repos"))]
-                          [nil (dim "   none yet: jjtui remembers the repos you open")]]))
+               (group :setup)
+               (section (str "Repos in " dir) (group :nearby))
+               (or (section "Recent repos" recent)
+                   [[nil ""] [nil (bold (fg 6 " Recent repos"))]
+                    [nil (dim "   none yet: jjtui remembers the repos you open")]]))
         at (count (take-while #(not= selected (first %)) rows))
         offset (max 0 (- (inc at) height))]
     (map second (take height (drop offset rows)))))

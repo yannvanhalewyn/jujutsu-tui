@@ -6,7 +6,7 @@
    starting with \\x1c for changes whose file list is shown. jj draws graph
    edges next to those lines too, so the graph stays intact."
   (:require
-   [clojure.string :as str]))
+    [clojure.string :as str]))
 
 (def ^:private entry-start "\u001d")
 (def ^:private field-sep "\u001f")
@@ -97,13 +97,13 @@
   (let [values (str/split s (re-pattern field-sep) -1)
         m (zipmap (map first entry-fields) values)]
     (-> m
-        (update :change/parents #(if (str/blank? %) [] (str/split % #",")))
-        (update :change/bookmarks #(if (str/blank? %) [] (str/split % #" ")))
-        (update :change/immutable? parse-bool)
-        (update :change/empty? parse-bool)
-        (update :change/conflict? parse-bool)
-        (update :change/divergent? parse-bool)
-        (update :change/working-copy? parse-bool))))
+      (update :change/parents #(if (str/blank? %) [] (str/split % #",")))
+      (update :change/bookmarks #(if (str/blank? %) [] (str/split % #" ")))
+      (update :change/immutable? parse-bool)
+      (update :change/empty? parse-bool)
+      (update :change/conflict? parse-bool)
+      (update :change/divergent? parse-bool)
+      (update :change/working-copy? parse-bool))))
 
 (def ^:private status-letters
   {"modified" "M" "added" "A" "removed" "D" "renamed" "R" "copied" "C"})
@@ -138,10 +138,10 @@
           (if-let [[whole fields] (re-find marker-pattern line)]
             (let [entry (assoc (parse-entry-fields fields) :change/index (count entries))]
               (recur more
-                     (conj entries entry)
-                     (conj rows {:row/kind :node
-                                 :row/entry (:change/index entry)
-                                 :row/line (str/replace-first line whole "")})))
+                (conj entries entry)
+                (conj rows {:row/kind :node
+                            :row/entry (:change/index entry)
+                            :row/line (str/replace-first line whole "")})))
             (recur more entries (conj rows other)))
 
           (and current (str/includes? line file-start))

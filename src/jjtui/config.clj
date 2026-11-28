@@ -17,9 +17,9 @@
    `user->internal` is the only bridge; nothing past `load-config` sees user
    config."
   (:require
-   [babashka.fs :as fs]
-   [clojure.edn :as edn]
-   [clojure.string :as str]))
+    [babashka.fs :as fs]
+    [clojure.edn :as edn]
+    [clojure.string :as str]))
 
 (def ^:private paged-jj
   "jj invocation that always pages the diff and never quits on a short one, so
@@ -112,7 +112,7 @@
   ([user] (merge-config user on-path?))
   ([user installed?]
    (deep-merge (update defaults :diff-tools merge (detected-tools installed?))
-               (or user {}))))
+     (or user {}))))
 
 (defn- user->tool
   "A diff tool is a command template, or {:cmd template :wait? bool}."
@@ -144,8 +144,8 @@
       {:config (user->internal (merge-config nil)) :path path}
       (try
         {:config (user->internal
-                  (merge-config (edn/read-string {:readers {'env #(System/getenv (str %))}}
-                                                 (slurp path))))
+                   (merge-config (edn/read-string {:readers {'env #(System/getenv (str %))}}
+                                   (slurp path))))
          :path path}
         (catch Exception e
           {:config (user->internal (merge-config nil))
@@ -168,12 +168,12 @@
 
 (defn- substitute [s vars quote-fn]
   (str/replace s var-pattern
-               (fn [[whole k]]
-                 (let [v (get vars k ::missing)]
-                   (cond
-                     (= ::missing v) whole
-                     (sequential? v) (str/join " " (map quote-fn v))
-                     :else (quote-fn (str v)))))))
+    (fn [[whole k]]
+      (let [v (get vars k ::missing)]
+        (cond
+          (= ::missing v) whole
+          (sequential? v) (str/join " " (map quote-fn v))
+          :else (quote-fn (str v)))))))
 
 (defn render-command
   "Turns a command template into an argv vector.
@@ -186,10 +186,10 @@
   (if (string? cmd)
     ["sh" "-c" (substitute cmd vars shell-quote)]
     (into []
-          (mapcat (fn [arg]
-                    (let [whole (re-matches var-pattern arg)
-                          v (when whole (get vars (second whole)))]
-                      (if (sequential? v)
-                        v
-                        [(substitute arg vars identity)]))))
-          cmd)))
+      (mapcat (fn [arg]
+                (let [whole (re-matches var-pattern arg)
+                      v (when whole (get vars (second whole)))]
+                  (if (sequential? v)
+                    v
+                    [(substitute arg vars identity)]))))
+      cmd)))

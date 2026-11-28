@@ -2,14 +2,14 @@
   "Runs the templates against a real jj, so a jj release that changes the
    template language fails here rather than in the TUI."
   (:require
-   [babashka.fs :as fs]
-   [clojure.test :refer [deftest is testing]]
-   [jjtui.seed :as seed]
-   [jjtui.graph :as graph]
-   [jjtui.jj :as jj]
-   [jjtui.log :as log]
-   [malli.core :as m]
-   [malli.error :as me]))
+    [babashka.fs :as fs]
+    [clojure.test :refer [deftest is testing]]
+    [jjtui.graph :as graph]
+    [jjtui.jj :as jj]
+    [jjtui.log :as log]
+    [jjtui.seed :as seed]
+    [malli.core :as m]
+    [malli.error :as me]))
 
 (defn- explain [schema x] (some-> (m/explain schema x) me/humanize))
 
@@ -49,7 +49,7 @@
           (jj/run dir ["bookmark" "set" "main" "-r" "feature/login"])
           (is (= [false false] ((juxt :bookmark/tracked? :bookmark/synced?)
                                 (first (filter #(= "main" (:bookmark/ref %)) (:jj/bookmarks (jj/bookmarks dir))))))
-              "a local bookmark moved since the push is out of sync"))))))
+            "a local bookmark moved since the push is out of sync"))))))
 
 (deftest graph-test
   (fs/with-temp-dir [tmp {}]

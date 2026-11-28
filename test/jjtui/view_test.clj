@@ -1,7 +1,7 @@
 (ns jjtui.view-test
   (:require
-   [clojure.test :refer [deftest is testing]]
-   [jjtui.view :as view]))
+    [clojure.test :refer [deftest is testing]]
+    [jjtui.view :as view]))
 
 (def ^:private hl "\u001b[0m\u001b[30;43m")
 (def ^:private reset "\u001b[0m")

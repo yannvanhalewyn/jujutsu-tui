@@ -3,8 +3,8 @@
    integration tests. Run `bb seed` to list them, `bb seed <recipe> [dir]` to
    build one."
   (:require
-   [clojure.string :as str]
-   [jjtui.repo-seed :as rs]))
+    [clojure.string :as str]
+    [jjtui.repo-seed :as rs]))
 
 ;; basic ----------------------------------------------------------------------
 
@@ -372,16 +372,16 @@ A tiny todo list. See [docs/usage.md](docs/usage.md) to get started.
   ([recipe dir]
    (let [{:keys [build]} (or (get recipes recipe)
                              (throw (ex-info (str "Unknown seed recipe: " (name recipe))
-                                             {:recipe recipe})))]
+                                      {:recipe recipe})))]
      (rs/init! dir)
      (build dir)
      (str dir))))
 
 (defn- help-text []
   (str/join "\n"
-            (concat ["Usage: bb seed <recipe> [dir]" "" "Recipes:"]
-                    (for [[k {:keys [doc]}] (sort-by key recipes)]
-                      (format "  %-10s %s (default %s)" (name k) doc (default-dir k))))))
+    (concat ["Usage: bb seed <recipe> [dir]" "" "Recipes:"]
+      (for [[k {:keys [doc]}] (sort-by key recipes)]
+        (format "  %-10s %s (default %s)" (name k) doc (default-dir k))))))
 
 (defn -main [& [recipe dir]]
   (cond

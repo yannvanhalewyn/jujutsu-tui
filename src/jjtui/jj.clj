@@ -4,10 +4,10 @@
 
    Queries return their data or {:jj/error text}."
   (:require
-   [babashka.process :as p]
-   [clojure.string :as str]
-   [jjtui.graph :as graph]
-   [jjtui.log :as log]))
+    [babashka.process :as p]
+    [clojure.string :as str]
+    [jjtui.graph :as graph]
+    [jjtui.log :as log]))
 
 ;; ---------------------------------------------------------------------------
 ;; Schemas (malli, plain data: validated in the tests, not at runtime)
@@ -48,11 +48,11 @@
   ([dir args {:keys [env]}]
    (try
      (let [{:keys [exit out err]} @(p/process (into ["jj" "--no-pager"] args)
-                                              {:dir dir
-                                               :in ""
-                                               :out :string
-                                               :err :string
-                                               :extra-env (merge {"JJ_EDITOR" "false"} env)})]
+                                     {:dir dir
+                                      :in ""
+                                      :out :string
+                                      :err :string
+                                      :extra-env (merge {"JJ_EDITOR" "false"} env)})]
        {:jj/exit exit :jj/out out :jj/err err})
      (catch Exception e
        {:jj/exit -1 :jj/out "" :jj/err (ex-message e)}))))
@@ -102,18 +102,18 @@
 
 (defn parse-bookmarks [out]
   (->> (str/split-lines out)
-       (remove str/blank?)
-       (map (fn [line]
-              (let [[bname remote sha tracked synced desc] (str/split line #"\u001f" -1)]
-                {:bookmark/name bname
-                 :bookmark/remote (not-empty remote)
-                 :bookmark/ref (if (str/blank? remote) bname (str bname "@" remote))
-                 :bookmark/commit sha
-                 :bookmark/tracked? (= "true" tracked)
-                 :bookmark/synced? (= "true" synced)
-                 :bookmark/description desc})))
-       distinct
-       vec))
+    (remove str/blank?)
+    (map (fn [line]
+           (let [[bname remote sha tracked synced desc] (str/split line #"\u001f" -1)]
+             {:bookmark/name bname
+              :bookmark/remote (not-empty remote)
+              :bookmark/ref (if (str/blank? remote) bname (str bname "@" remote))
+              :bookmark/commit sha
+              :bookmark/tracked? (= "true" tracked)
+              :bookmark/synced? (= "true" synced)
+              :bookmark/description desc})))
+    distinct
+    vec))
 
 (defn bookmarks
   "All bookmarks, local and remote (except the internal @git ones)."
@@ -129,12 +129,12 @@
 
 (defn parse-graph [out]
   (graph/build
-   (for [line (str/split-lines out)
-         :when (not (str/blank? line))
-         :let [[id parents bms] (str/split line #"\u001f" -1)]]
-     {:node/id id
-      :node/parents (vec (remove str/blank? (str/split parents #" ")))
-      :node/bookmarks (vec (remove str/blank? (str/split bms #" ")))})))
+    (for [line (str/split-lines out)
+          :when (not (str/blank? line))
+          :let [[id parents bms] (str/split line #"\u001f" -1)]]
+      {:node/id id
+       :node/parents (vec (remove str/blank? (str/split parents #" ")))
+       :node/bookmarks (vec (remove str/blank? (str/split bms #" ")))})))
 
 (defn graph
   "The jjtui.graph/Graph of the commits in trunk()..`heads`."

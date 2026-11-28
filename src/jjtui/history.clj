@@ -6,8 +6,8 @@
    $XDG_STATE_HOME. It's a best-effort cache: an unreadable file counts as
    empty, and a failed write loses one visit."
   (:require
-   [babashka.fs :as fs]
-   [clojure.edn :as edn]))
+    [babashka.fs :as fs]
+    [clojure.edn :as edn]))
 
 (def Visit
   [:map
@@ -62,7 +62,7 @@
     (assoc (if (< (count others) max-entries)
              others
              (into {} (take (dec max-entries) (sort-by (best-first now) others))))
-           dir visit)))
+      dir visit)))
 
 (defn record!
   "Records a visit to `dir` in the file at `path`. Replaces the file
@@ -81,10 +81,10 @@
    `exclude`. Each is a Visit with its :visit/dir."
   [visits now exclude]
   (->> visits
-       (remove (fn [[dir]] (contains? exclude dir)))
-       (filter (fn [[dir]] (fs/directory? (fs/path dir ".jj"))))
-       (sort-by (best-first now))
-       (mapv (fn [[dir v]] (assoc v :visit/dir dir)))))
+    (remove (fn [[dir]] (contains? exclude dir)))
+    (filter (fn [[dir]] (fs/directory? (fs/path dir ".jj"))))
+    (sort-by (best-first now))
+    (mapv (fn [[dir v]] (assoc v :visit/dir dir)))))
 
 (defn nearby-first
   "Splits `suggestions` (best first) into the repos under `dir` and the rest,

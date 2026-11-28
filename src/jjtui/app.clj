@@ -5,15 +5,15 @@
    [state effects], where effects are data maps (see jjtui.effects). Keeping
    I/O out of here makes every flow testable without a terminal or a repo."
   (:require
-   [charm.components.text-input :as ti]
-   [clojure.string :as str]
-   [jjtui.config :as config]
-   [jjtui.graph :as graph]
-   [jjtui.keys :as keys]
-   [jjtui.log :as log]
-   [jjtui.state :refer [cursor-entry cursor-index cursor-row entries picker-matches
-                        row-cursor rows search-matches selectable-indices]]
-   [jjtui.view :as view]))
+    [charm.components.text-input :as ti]
+    [clojure.string :as str]
+    [jjtui.config :as config]
+    [jjtui.graph :as graph]
+    [jjtui.keys :as keys]
+    [jjtui.log :as log]
+    [jjtui.state :refer [cursor-entry cursor-index cursor-row entries picker-matches
+                         row-cursor rows search-matches selectable-indices]]
+    [jjtui.view :as view]))
 
 ;; ---------------------------------------------------------------------------
 ;; State
@@ -274,9 +274,9 @@
                  {:item/label (change-label entry id)
                   :item/value (or (first bookmarks) commit-id)})]
     (-> (if cursor [cursor] [])
-        (into (comp (map #(bookmark-item % (:bookmark/ref %)))
-                    (remove #(= (:item/value cursor) (:item/value %))))
-              bms))))
+      (into (comp (map #(bookmark-item % (:bookmark/ref %)))
+                  (remove #(= (:item/value cursor) (:item/value %))))
+        bms))))
 
 (defn- parent-item
   "A bookmark `source` stacks on, tagged next to its name so it shows however
@@ -298,11 +298,11 @@
                                                   (:node/id (graph/bookmark-node graph source)))))
         parent? (set parents)]
     (-> (mapv #(parent-item bms %) parents)
-        (conj {:item/label "trunk()" :item/value "trunk()"})
-        (into (comp (map #(bookmark-item % (:bookmark/ref %)))
-                    (remove #(or (= source (:item/value %)) (parent? (:item/value %)))))
-              bms)
-        (into (map #(change-base-item (:change/id (cursor-entry state)) %)) (entries state)))))
+      (conj {:item/label "trunk()" :item/value "trunk()"})
+      (into (comp (map #(bookmark-item % (:bookmark/ref %)))
+                  (remove #(or (= source (:item/value %)) (parent? (:item/value %)))))
+        bms)
+      (into (map #(change-base-item (:change/id (cursor-entry state)) %)) (entries state)))))
 
 (defn diff-vars [state target]
   {"revset" (:target/revset target)
@@ -330,7 +330,7 @@
 
       :else
       (run-exec state (config/render-command cmd (diff-vars state target))
-                :wait? wait? :reload? false))))
+        :wait? wait? :reload? false))))
 
 ;; ---------------------------------------------------------------------------
 ;; Preview (split diff pane)
@@ -361,15 +361,15 @@
 
       (contains? (get-in state [:app/repo :repo/preview-cache]) k)
       [(assoc-in state [:app/repo :repo/preview] {:preview/key k
-                                                   :preview/lines (get-in state [:app/repo :repo/preview-cache k])
-                                                   :preview/offset 0})
+                                                  :preview/lines (get-in state [:app/repo :repo/preview-cache k])
+                                                  :preview/offset 0})
        fx]
 
       :else
       [(assoc-in state [:app/repo :repo/preview] {:preview/key k
-                                                   :preview/lines (get-in state [:app/repo :repo/preview :preview/lines])
-                                                   :preview/offset 0
-                                                   :preview/loading? true})
+                                                  :preview/lines (get-in state [:app/repo :repo/preview :preview/lines])
+                                                  :preview/offset 0
+                                                  :preview/loading? true})
        (conj (vec fx) {:fx/type :debounce
                        :fx/ms 60
                        :fx/msg {:type :msg/preview-fetch :msg/key k}})])))
@@ -380,7 +380,7 @@
     (let [n (count (get-in state [:app/repo :repo/preview :preview/lines]))
           h (log-height state)]
       (update-in state [:app/repo :repo/preview :preview/offset]
-                 #(max 0 (min (+ (or % 0) delta) (- n h)))))))
+        #(max 0 (min (+ (or % 0) delta) (- n h)))))))
 
 ;; ---------------------------------------------------------------------------
 ;; Modes
@@ -395,7 +395,7 @@
                                  :mode/items items
                                  :mode/selected 0
                                  :mode/input (input "" "› ")}
-                                extra)))
+                           extra)))
 
 (defn- open-menu [state purpose title options & {:as extra}]
   (assoc state :app/mode (merge {:mode/type :menu
@@ -403,14 +403,14 @@
                                  :mode/title title
                                  :mode/options options
                                  :mode/flags #{}}
-                                extra)))
+                           extra)))
 
 (defn- open-input [state purpose title value prompt & {:as extra}]
   (assoc state :app/mode (merge {:mode/type :input
                                  :mode/purpose purpose
                                  :mode/title title
                                  :mode/input (input value prompt)}
-                                extra)))
+                           extra)))
 
 (defn- confirm [state prompt on-yes]
   (assoc state :app/mode {:mode/type :confirm :mode/prompt prompt :mode/on-yes on-yes}))
@@ -445,16 +445,16 @@
       (some #{(:change/id target)} sources) [(error state "Can't rebase a change onto itself") []]
       :else
       (run-jj (assoc state :app/mode nil)
-              (ignore-immutable state (-> ["rebase"]
-                                          (into (mapcat (fn [id] [source-flag id]) sources))
-                                          (into [dest-flag (:change/id target)])))
-              {:label "Rebasing" :clear-marks? true}))))
+        (ignore-immutable state (-> ["rebase"]
+                                  (into (mapcat (fn [id] [source-flag id]) sources))
+                                  (into [dest-flag (:change/id target)])))
+        {:label "Rebasing" :clear-marks? true}))))
 
 (defn- next-change
   "Moves the cursor to the next change, skipping its files. Stays put on the last."
   [state]
   (if-let [next-node (first (filter #(= :node (:row/kind (get (rows state) %)))
-                                    (range (inc (or (cursor-index state) 0)) (count (rows state)))))]
+                              (range (inc (or (cursor-index state) 0)) (count (rows state)))))]
     (set-cursor-index state next-node)
     state))
 
@@ -498,9 +498,9 @@
         (nil? target) [(error state "No change at cursor") []]
         (some #{(:change/id target)} sources) [(error state "Can't squash a change into itself") []]
         :else (squash (assoc state :app/mode nil)
-                      (keep #(entry-by-change state %) sources)
-                      target
-                      ["squash" "--from" (str/join " | " sources) "--into" (:change/id target)])))))
+                (keep #(entry-by-change state %) sources)
+                target
+                ["squash" "--from" (str/join " | " sources) "--into" (:change/id target)])))))
 
 (defn- with-entry [state f]
   (if-let [entry (cursor-entry state)]
@@ -518,7 +518,7 @@
           state (if (:app/show-files? state)
                   ;; Collapsing one change out of "all": expand all the others
                   (-> (assoc state :app/show-files? false)
-                      (assoc-in [:app/repo :repo/expanded] (disj (set (ids (entries state))) id)))
+                    (assoc-in [:app/repo :repo/expanded] (disj (set (ids (entries state))) id)))
                   (update-in state [:app/repo :repo/expanded] #(if (contains? % id) (disj % id) (conj % id))))]
       (reload (clear-cursor-file state)))
     [state []]))
@@ -582,9 +582,9 @@
 
     :files/toggle (toggle-files state)
     :files/toggle-all (reload (-> state
-                                  (update :app/show-files? not)
-                                  (assoc-in [:app/repo :repo/expanded] #{})
-                                  (clear-cursor-file)))
+                                (update :app/show-files? not)
+                                (assoc-in [:app/repo :repo/expanded] #{})
+                                (clear-cursor-file)))
     :split/toggle [(update state :app/split? not) []]
     :preview/down [(scroll-preview (ensure-split state) 3) []]
     :preview/up [(scroll-preview (ensure-split state) -3) []]
@@ -603,9 +603,9 @@
                     :fx/graph (str "bookmarks()" (some->> (cursor-entry state) :change/commit-id (str " | ")))}]]
     :diff/pick-tool
     [(open-picker state :diff-tool "Diff tool"
-                  (vec (for [k (sort (keys (get-in state [:app/config :config/diff-tools])))]
-                         {:item/label (str (name k) (when (= k (:app/diff-tool state)) "  (current)"))
-                          :item/value k})))
+       (vec (for [k (sort (keys (get-in state [:app/config :config/diff-tools])))]
+              {:item/label (str (name k) (when (= k (:app/diff-tool state)) "  (current)"))
+               :item/value k})))
      []]
 
     :mark/toggle
@@ -624,29 +624,29 @@
            (if (empty? ts)
              [(error state "No change at cursor") []]
              (run-jj state (into ["new"] (ids ts))
-                     {:label "Creating change" :clear-marks? true
-                      :success (if (> (count ts) 1)
-                                 (str "Created merge of " (describe-entries ts))
-                                 (str "Created new change on " (describe-entries ts)))})))
+               {:label "Creating change" :clear-marks? true
+                :success (if (> (count ts) 1)
+                           (str "Created merge of " (describe-entries ts))
+                           (str "Created new change on " (describe-entries ts)))})))
     :new-menu (with-entry state
                 (fn [entry]
                   [(open-menu state :new (str "New change relative to " (:change/short-id entry))
-                              [{:option/key "a" :option/label "insert after (-A)"}
-                               {:option/key "b" :option/label "insert before (-B)"}
-                               {:option/key "e" :option/label "--no-edit" :option/toggle :no-edit}]
-                              :mode/entry entry)
+                     [{:option/key "a" :option/label "insert after (-A)"}
+                      {:option/key "b" :option/label "insert before (-B)"}
+                      {:option/key "e" :option/label "--no-edit" :option/toggle :no-edit}]
+                     :mode/entry entry)
                    []]))
     :edit (with-entry state #(run-jj state (ignore-immutable state ["edit" (:change/id %)])
-                                     {:label "Editing" :success (str "Editing " (:change/short-id %))}))
+                               {:label "Editing" :success (str "Editing " (:change/short-id %))}))
     :abandon (let [ts (targets state)]
                (if (empty? ts)
                  [(error state "No change at cursor") []]
                  [(confirm state
-                           (into [(str "Abandon " (count ts) " change" (when (> (count ts) 1) "s") "?")]
-                                 (map #(str "  " (:change/short-id %) "  "
-                                            (if (described? %) (:change/description %) "(no description)"))
-                                      ts))
-                           [:abandon (ids ts)])
+                    (into [(str "Abandon " (count ts) " change" (when (> (count ts) 1) "s") "?")]
+                      (map #(str "  " (:change/short-id %) "  "
+                                 (if (described? %) (:change/description %) "(no description)"))
+                        ts))
+                    [:abandon (ids ts)])
                   []]))
     :absorb (with-entry state #(run-jj state ["absorb" "--from" (:change/id %)] {:label "Absorbing"}))
     :squash (start-pick state :squash (targets state))
@@ -675,9 +675,9 @@
           (if (empty? bms)
             [(error state (str "No bookmarks on " (:change/short-id entry))) []]
             [(open-menu state :bookmark (str "Bookmarks on " (:change/short-id entry) ": " (str/join ", " bms))
-                        [{:option/key "d" :option/label "delete"}
-                         {:option/key "r" :option/label "rename"}]
-                        :mode/entry entry)
+               [{:option/key "d" :option/label "delete"}
+                {:option/key "r" :option/label "rename"}]
+               :mode/entry entry)
              []]))))
     :push (let [ts (targets state)]
             (run-jj state (into ["git" "push"] (mapcat (fn [id] ["-r" id]) (ids ts))) {:label "Pushing"}))
@@ -699,7 +699,7 @@
   (case op
     :delete [(confirm state [(str "Delete bookmark " bookmark "?")] [:bookmark-delete bookmark]) []]
     :rename [(open-input state :rename (str "Rename bookmark " bookmark) bookmark "new name › "
-                         :mode/bookmark bookmark)
+               :mode/bookmark bookmark)
              []]))
 
 (defn- menu-choice [state {:mode/keys [purpose entry flags]} option]
@@ -707,19 +707,19 @@
         after? (= "a" (:option/key option))]
     (case purpose
       :new (run-jj state (ignore-immutable state
-                                           (cond-> ["new"]
-                                             (contains? flags :no-edit) (conj "--no-edit")
-                                             :always (conj (if after? "-A" "-B") (:change/id entry))))
-                   {:label "Creating change"
-                    :success (str "Created new change " (if after? "after " "before ") (:change/short-id entry))})
+                           (cond-> ["new"]
+                             (contains? flags :no-edit) (conj "--no-edit")
+                             :always (conj (if after? "-A" "-B") (:change/id entry))))
+             {:label "Creating change"
+              :success (str "Created new change " (if after? "after " "before ") (:change/short-id entry))})
       :bookmark
       (let [op (if (= "d" (:option/key option)) :delete :rename)
             bms (:change/bookmarks entry)]
         (if (= 1 (count bms))
           (bookmark-chosen state op (first bms))
           [(open-picker state :bookmark-op (str (name op) " bookmark")
-                        (mapv (fn [b] {:item/label b :item/value b}) bms)
-                        :mode/op op)
+             (mapv (fn [b] {:item/label b :item/value b}) bms)
+             :mode/op op)
            []])))))
 
 (defn- picker-choice
@@ -730,10 +730,10 @@
     (case purpose
       :diff-tool [(info (assoc state :app/diff-tool value) (str "Diff tool: " (name value))) []]
       :branch-diff [(open-picker state :branch-base
-                                 (str "Diff " (or (:change/short-id (entry-by-commit state value)) value)
-                                      " from its fork point with")
-                                 (base-items state graph value bookmarks)
-                                 :mode/source value)
+                      (str "Diff " (or (:change/short-id (entry-by-commit state value)) value)
+                           " from its fork point with")
+                      (base-items state graph value bookmarks)
+                      :mode/source value)
                     []]
       :branch-base (open-diff state (branch-target value source))
       :bookmark-op (bookmark-chosen state op value)
@@ -742,26 +742,26 @@
       :pull
       (let [{bname :bookmark/name :bookmark/keys [remote ref tracked?]} value]
         (run-jj state ["git" "fetch" "--remote" remote "-b" bname]
-                (if tracked?
-                  {:label "Pulling"}
-                  {:label "Pulling" :then [["bookmark" "track" ref]] :success (str "Pulled and tracked " ref)})))
+          (if tracked?
+            {:label "Pulling"}
+            {:label "Pulling" :then [["bookmark" "track" ref]] :success (str "Pulled and tracked " ref)})))
       :bookmark-set
       (with-entry state
         (fn [entry]
           (if create?
             (run-jj state ["bookmark" "create" value "-r" (:change/id entry)]
-                    {:label "Creating bookmark" :success (str "Created " value " at " (:change/short-id entry))})
+              {:label "Creating bookmark" :success (str "Created " value " at " (:change/short-id entry))})
             (run-jj state ["bookmark" "set" value "-r" (:change/id entry) "--allow-backwards"]
-                    {:label "Moving bookmark" :success (str "Moved " value " to " (:change/short-id entry))})))))))
+              {:label "Moving bookmark" :success (str "Moved " value " to " (:change/short-id entry))})))))))
 
 (defn- confirmed [state [op arg]]
   (let [state (assoc state :app/mode nil)]
     (case op
       :abandon (run-jj state (ignore-immutable state (into ["abandon"] arg))
-                       {:label "Abandoning" :clear-marks? true
-                        :success (str "Abandoned " (count arg) " change" (when (> (count arg) 1) "s"))})
+                 {:label "Abandoning" :clear-marks? true
+                  :success (str "Abandoned " (count arg) " change" (when (> (count arg) 1) "s"))})
       :bookmark-delete (run-jj state ["bookmark" "delete" arg]
-                               {:label "Deleting bookmark" :success (str "Deleted bookmark " arg)}))))
+                         {:label "Deleting bookmark" :success (str "Deleted bookmark " arg)}))))
 
 (defn- input-submitted [state {:mode/keys [purpose bookmark input]}]
   (let [value (str/trim (ti/value input))
@@ -771,7 +771,7 @@
       :rename (if (or (str/blank? value) (= value bookmark))
                 [state []]
                 (run-jj state ["bookmark" "rename" bookmark value]
-                        {:label "Renaming bookmark" :success (str "Renamed " bookmark " to " value)})))))
+                  {:label "Renaming bookmark" :success (str "Renamed " bookmark " to " value)})))))
 
 (defn- describe-message
   "The popup's first line on top of the rest of the original description."
@@ -784,7 +784,7 @@
     (case k
       "escape" [closed []]
       "enter" (run-jj closed (ignore-immutable state ["describe" "-r" change-id "-m" (describe-message mode)])
-                      {:label "Describing" :success (str "Described " short-id)})
+                {:label "Describing" :success (str "Described " short-id)})
       ;; jj opens its configured editor ($JJ_EDITOR, ui.editor, $VISUAL, $EDITOR) on the popup's text
       "ctrl+e" (run-exec closed (ignore-immutable state ["jj" "describe" "-r" change-id "--editor" "-m" (describe-message mode)]))
       (let [[in _] (ti/text-input-update (:mode/input mode) msg)]
@@ -795,12 +795,12 @@
     [(error state err) []]
     (let [[subject body] (str/split (:jj/description result) #"\n" 2)]
       [(assoc state
-              :app/message nil
-              :app/mode {:mode/type :describe
-                         :mode/change-id change-id
-                         :mode/short-id (or (:change/short-id (entry-by-change state change-id)) change-id)
-                         :mode/input (input subject "")
-                         :mode/body (or body "")})
+         :app/message nil
+         :app/mode {:mode/type :describe
+                    :mode/change-id change-id
+                    :mode/short-id (or (:change/short-id (entry-by-change state change-id)) change-id)
+                    :mode/input (input subject "")
+                    :mode/body (or body "")})
        []])))
 
 ;; ---------------------------------------------------------------------------
@@ -828,7 +828,7 @@
   [repos now]
   (mapv (fn [{dir :visit/dir :as visit}]
           {:item/label dir :item/detail (visit-detail visit now) :item/value dir})
-        repos))
+    repos))
 
 (defn chooser
   "The repo chooser for starting outside a jj repo, in `dir`. Offers to set
@@ -841,33 +841,33 @@
    create a repo by accident."
   [{:keys [dir git-root parent nearby recent now]}]
   (let [setup (cond-> [(merge {:choice/key "i" :choice/group :setup}
-                              (if git-root
-                                {:choice/label "Set up jj in this git repo"
-                                 :choice/detail (str "jj git init --colocate in " git-root)
-                                 :choice/action [:init git-root]}
-                                {:choice/label "Create a jj repo here"
-                                 :choice/detail (str "jj git init in " dir)
-                                 :choice/action [:create dir]}))]
+                         (if git-root
+                           {:choice/label "Set up jj in this git repo"
+                            :choice/detail (str "jj git init --colocate in " git-root)
+                            :choice/action [:init git-root]}
+                           {:choice/label "Create a jj repo here"
+                            :choice/detail (str "jj git init in " dir)
+                            :choice/action [:create dir]}))]
                 parent (conj {:choice/key "p"
                               :choice/group :setup
                               :choice/label "Open the jj repo it's inside"
                               :choice/detail parent
                               :choice/action [:open parent]}))
         repos (concat (map vector (repeat :nearby) nearby)
-                      (map vector (repeat :recent) (take 9 recent)))]
+                (map vector (repeat :recent) (take 9 recent)))]
     {:mode/type :no-repo
      :mode/dir dir
      :mode/git-root git-root
      :mode/selected (if (or git-root (empty? repos)) 0 (count setup))
      :mode/choices
      (into setup
-           (map-indexed (fn [i [group {repo :visit/dir :as visit}]]
-                          {:choice/key (when (< i 9) (str (inc i)))
-                           :choice/group group
-                           :choice/label (if (= :nearby group) (relative dir repo) repo)
-                           :choice/detail (visit-detail visit now)
-                           :choice/action [:open repo]}))
-           repos)
+       (map-indexed (fn [i [group {repo :visit/dir :as visit}]]
+                      {:choice/key (when (< i 9) (str (inc i)))
+                       :choice/group group
+                       :choice/label (if (= :nearby group) (relative dir repo) repo)
+                       :choice/detail (visit-detail visit now)
+                       :choice/action [:open repo]}))
+       repos)
      :mode/repos (repo-items (concat nearby recent) now)}))
 
 (defn- choose [state {[op dir] :choice/action}]
@@ -905,8 +905,8 @@
     (if-let [err (:jj/error result)]
       [(error state err) []]
       (reload (-> state
-                  (assoc :app/repo (repo-state (:app/config state) result) :app/mode nil)
-                  (info (str "Opened " (:repo/dir result))))))))
+                (assoc :app/repo (repo-state (:app/config state) result) :app/mode nil)
+                (info (str "Opened " (:repo/dir result))))))))
 
 ;; ---------------------------------------------------------------------------
 ;; Keys per mode
@@ -1054,9 +1054,9 @@
     (let [loaded (set (ids (:log/entries result)))
           first-load? (and (nil? (get-in state [:app/repo :repo/cursor])) (empty? (entries state)))
           state (update-repo state #(-> %
-                                        (assoc :repo/log result :repo/loading? false :repo/good-revset (:repo/revset %))
-                                        (update :repo/marks (fn [ms] (into #{} (filter loaded) ms)))
-                                        (update :repo/expanded (fn [es] (into #{} (filter loaded) es)))))]
+                                      (assoc :repo/log result :repo/loading? false :repo/good-revset (:repo/revset %))
+                                      (update :repo/marks (fn [ms] (into #{} (filter loaded) ms)))
+                                      (update :repo/expanded (fn [es] (into #{} (filter loaded) es)))))]
       [(if first-load?
          (if-let [wc (first (filter :change/working-copy? (:log/entries result)))]
            (assoc-in state [:app/repo :repo/cursor] (change-cursor wc))
@@ -1094,7 +1094,7 @@
     :push ["Push bookmark"
            (vec (for [b bms :when (outdated? bms b)]
                   (assoc (bookmark-item b (:bookmark/ref b))
-                         :item/detail (if (:bookmark/synced? b) "not on remote" "out of sync"))))
+                    :item/detail (if (:bookmark/synced? b) "not on remote" "out of sync"))))
            "Every bookmark is pushed"]
     :pull ["Pull bookmark"
            (vec (for [b bms :when (:bookmark/remote b)]
@@ -1127,7 +1127,7 @@
   [state {:keys [exit]}]
   (let [reload? (get-in state [:app/exec :exec/reload?])
         state (-> (assoc state :app/exec nil)
-                  (update-repo assoc :repo/preview-cache {} :repo/preview nil))
+                (update-repo assoc :repo/preview-cache {} :repo/preview nil))
         state (if (and exit (not (zero? exit)))
                 (error state (str "Command exited with " exit))
                 state)]

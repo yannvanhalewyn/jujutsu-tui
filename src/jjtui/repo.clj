@@ -1,9 +1,9 @@
 (ns jjtui.repo
   "Finds the repo to start in, and opens repos."
   (:require
-   [babashka.fs :as fs]
-   [jjtui.history :as history]
-   [jjtui.jj :as jj]))
+    [babashka.fs :as fs]
+    [jjtui.history :as history]
+    [jjtui.jj :as jj]))
 
 (def Opened
   "What opening a repo yields: the seed of its jjtui.state/Repo."
@@ -27,10 +27,10 @@
   "The jj repos directly inside `dir`, canonical, sorted."
   [dir]
   (->> (fs/list-dir dir)
-       (filter #(fs/directory? (fs/path % ".jj")))
-       (map canonical)
-       sort
-       vec))
+    (filter #(fs/directory? (fs/path % ".jj")))
+    (map canonical)
+    sort
+    vec))
 
 (defn locate
   "Where to start, given the canonical jj workspace root and git root of the
@@ -64,8 +64,8 @@
   [dir log-template]
   (if-let [root (some-> (jj/workspace-root dir) canonical)]
     (do (history/record! (history/default-path) root (System/currentTimeMillis))
-        {:repo/dir root
-         :repo/base-template (or log-template (jj/base-template root))})
+      {:repo/dir root
+       :repo/base-template (or log-template (jj/base-template root))})
     {:jj/error (str "No jj repo at " dir)}))
 
 (defn init

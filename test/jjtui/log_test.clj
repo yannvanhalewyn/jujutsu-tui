@@ -1,10 +1,10 @@
 (ns jjtui.log-test
   (:require
-   [clojure.string :as str]
-   [clojure.test :refer [deftest is testing]]
-   [jjtui.log :as log]
-   [malli.core :as m]
-   [malli.error :as me]))
+    [clojure.string :as str]
+    [clojure.test :refer [deftest is testing]]
+    [jjtui.log :as log]
+    [malli.core :as m]
+    [malli.error :as me]))
 
 (defn marker
   "The hidden fields jj prints for a change, as the template produces them."
@@ -21,14 +21,14 @@
 
 (def sample
   (str/join "\n"
-            [(str "@  " (marker {:id "aaaa1111" :commit "c1" :parents ["c2"] :wc? true}) "aaaa1111 me 12:00 c1")
-             "│  (no description set)"
-             (str "○  " (marker {:id "bbbb2222" :commit "c2" :parents ["c3"] :bookmarks ["feat" "wip"] :description "Add thing"}) "bbbb2222 me 11:00 feat c2")
-             "│  Add thing"
-             (file-line "│  " "modified" "src/a.clj")
-             (file-line "│  " "renamed" "new.md" "old.md")
-             "~  (elided revisions)"
-             (str "◆  " (marker {:id "cccc3333" :commit "c3" :immutable? true}) "cccc3333 main c3")]))
+    [(str "@  " (marker {:id "aaaa1111" :commit "c1" :parents ["c2"] :wc? true}) "aaaa1111 me 12:00 c1")
+     "│  (no description set)"
+     (str "○  " (marker {:id "bbbb2222" :commit "c2" :parents ["c3"] :bookmarks ["feat" "wip"] :description "Add thing"}) "bbbb2222 me 11:00 feat c2")
+     "│  Add thing"
+     (file-line "│  " "modified" "src/a.clj")
+     (file-line "│  " "renamed" "new.md" "old.md")
+     "~  (elided revisions)"
+     (str "◆  " (marker {:id "cccc3333" :commit "c3" :immutable? true}) "cccc3333 main c3")]))
 
 (deftest parse-test
   (let [{:log/keys [entries rows] :as parsed} (log/parse sample)]

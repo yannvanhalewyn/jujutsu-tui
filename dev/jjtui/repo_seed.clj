@@ -2,8 +2,8 @@
   "Helpers for building throwaway jj repos: a fresh colocated repo with a bare
    origin, plus terse change/bookmark/push steps for scripting history."
   (:require
-   [babashka.fs :as fs]
-   [babashka.process :as p]))
+    [babashka.fs :as fs]
+    [babashka.process :as p]))
 
 (def ^:private env
   {"JJ_USER" "Demo User"
@@ -14,9 +14,9 @@
   "Runs jj in `dir`, throwing on failure. Returns stdout."
   [dir & args]
   (-> (p/process (into ["jj" "--no-pager"] args)
-                 {:dir (str dir) :out :string :err :string :extra-env env})
-      p/check
-      :out))
+        {:dir (str dir) :out :string :err :string :extra-env env})
+    p/check
+    :out))
 
 (defn origin-dir
   "The bare git origin that `init!` creates next to `dir`."
@@ -51,7 +51,7 @@
           :let [f (fs/file dir path)]]
     (if (some? content)
       (do (fs/create-dirs (fs/parent f))
-          (spit f content))
+        (spit f content))
       (fs/delete-if-exists f))))
 
 (defn- apply-change! [dir {:keys [message files bookmark push?]}]

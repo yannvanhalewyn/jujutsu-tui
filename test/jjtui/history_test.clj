@@ -1,9 +1,9 @@
 (ns jjtui.history-test
   (:require
-   [babashka.fs :as fs]
-   [clojure.test :refer [deftest is testing]]
-   [jjtui.history :as history]
-   [malli.core :as m]))
+    [babashka.fs :as fs]
+    [clojure.test :refer [deftest is testing]]
+    [jjtui.history :as history]
+    [malli.core :as m]))
 
 (def ^:private hour (* 60 60 1000))
 (def ^:private day (* 24 hour))
@@ -21,8 +21,8 @@
 (deftest score-test
   (let [now (* 30 day)]
     (is (> (history/score #:visit{:count 2 :last (- now (* 2 hour))} now)
-           (history/score #:visit{:count 7 :last (- now (* 10 day))} now))
-        "a couple of visits today beat a handful a while ago")
+          (history/score #:visit{:count 7 :last (- now (* 10 day))} now))
+      "a couple of visits today beat a handful a while ago")
     (is (= 4 (history/score #:visit{:count 1 :last (- now 1)} now)))
     (is (= 0.25 (history/score #:visit{:count 1 :last (- now (* 8 day))} now)))))
 
@@ -32,10 +32,10 @@
                 (visit "/work/deep/lib" 2) (visit "/other" 1)]
         {:keys [nearby others]} (history/nearby-first ranked ["/work/api" "/work/new"] "/work")]
     (is (= ["/work/api" "/work/deep/lib" "/work/new"] (map :visit/dir nearby))
-        "visited repos under the dir by rank, at any depth, then the unvisited ones found there")
+      "visited repos under the dir by rank, at any depth, then the unvisited ones found there")
     (is (= {:visit/dir "/work/new"} (last nearby)) "no visit stats for a repo never opened")
     (is (= ["/code/app" "/workshop" "/other"] (map :visit/dir others))
-        "the rest keep their rank; a shared name prefix isn't nesting")))
+      "the rest keep their rank; a shared name prefix isn't nesting")))
 
 (deftest file-test
   (fs/with-temp-dir [tmp {}]

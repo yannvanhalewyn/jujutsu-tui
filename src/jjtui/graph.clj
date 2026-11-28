@@ -62,6 +62,6 @@
                       :else (recur (into queue (:node/parents n)) (conj visited pid) found)))
                   found))]
     (into []
-          (comp (remove (fn [a] (some #(and (not= a %) (ancestor? graph a %)) found)))
-                (mapcat #(:node/bookmarks (node graph %))))
-          found)))
+      (comp (remove (fn [a] (some #(and (not= a %) (ancestor? graph a %)) found)))
+            (mapcat #(:node/bookmarks (node graph %))))
+      found)))

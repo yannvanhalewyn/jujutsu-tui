@@ -1,10 +1,10 @@
 (ns jjtui.repo-test
   (:require
-   [babashka.fs :as fs]
-   [babashka.process :as p]
-   [clojure.test :refer [deftest is testing]]
-   [jjtui.history :as history]
-   [jjtui.repo :as repo]))
+    [babashka.fs :as fs]
+    [babashka.process :as p]
+    [clojure.test :refer [deftest is testing]]
+    [jjtui.history :as history]
+    [jjtui.repo :as repo]))
 
 (deftest locate-test
   (testing "jj covers the git repo"
@@ -14,7 +14,7 @@
   (testing "a git repo without jj"
     (is (= [:choose {:git-root "/g" :parent nil}] (repo/locate nil "/g")))
     (is (= [:choose {:git-root "/r/lib" :parent "/r"}] (repo/locate "/r" "/r/lib"))
-        "jj would open the jj repo around it; that's offered instead")
+      "jj would open the jj repo around it; that's offered instead")
     (is (= [:choose {:git-root "/r-lib" :parent nil}] (repo/locate nil "/r-lib"))))
   (testing "path prefixes aren't parents"
     (is (= [:open "/r"] (repo/locate "/r" "/rx"))))
@@ -33,7 +33,7 @@
 
 (defn- git! [dir & args]
   (p/check (p/process (into ["git" "-c" "user.name=t" "-c" "user.email=t@t" "-c" "commit.gpgsign=false"] args)
-                      {:dir (str dir) :out :string :err :string})))
+             {:dir (str dir) :out :string :err :string})))
 
 (deftest init-colocated-test
   (fs/with-temp-dir [tmp {}]

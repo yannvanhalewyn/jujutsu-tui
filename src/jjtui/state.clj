@@ -8,12 +8,12 @@
    options stay unqualified. :app/config is the internal jjtui.config/Config,
    not the user's unqualified config.edn shape."
   (:require
-   [charm.components.text-input :as ti]
-   [clojure.string :as str]
-   [jjtui.config :as config]
-   [jjtui.graph :as graph]
-   [jjtui.jj :as jj]
-   [jjtui.log :as log]))
+    [charm.components.text-input :as ti]
+    [clojure.string :as str]
+    [jjtui.config :as config]
+    [jjtui.graph :as graph]
+    [jjtui.jj :as jj]
+    [jjtui.log :as log]))
 
 ;; ---------------------------------------------------------------------------
 ;; Schema (malli, plain data: validated in the tests, not at runtime)
@@ -264,8 +264,8 @@
     (if (str/blank? q)
       []
       (into []
-            (keep #(when (change-match q %) (:change/index %)))
-            (entries state)))))
+        (keep #(when (change-match q %) (:change/index %)))
+        (entries state)))))
 
 (defn search-query
   "The query to highlight: the one being typed, else the active search."
@@ -329,11 +329,11 @@
                (fn [s item] (repo-tier query (:item/label item) s))
                (fn [s _] s))
         matched (->> items
-                     (keep (fn [item]
-                             (when-let [s (item-score query item)]
-                               [(rank s item) item])))
-                     (sort-by first)
-                     (mapv second))]
+                  (keep (fn [item]
+                          (when-let [s (item-score query item)]
+                            [(rank s item) item])))
+                  (sort-by first)
+                  (mapv second))]
     (if (and (= :bookmark-set purpose)
              (not (str/blank? query))
              (not-any? #(= query (:item/value %)) items))

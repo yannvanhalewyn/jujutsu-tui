@@ -1,7 +1,7 @@
 (ns jjtui.graph-test
   (:require
-   [clojure.test :refer [deftest is testing]]
-   [jjtui.graph :as graph]))
+    [clojure.test :refer [deftest is testing]]
+    [jjtui.graph :as graph]))
 
 (defn- g [& nodes]
   (graph/build (for [[id parents bms] nodes]
