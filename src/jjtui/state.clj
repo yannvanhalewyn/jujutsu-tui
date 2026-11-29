@@ -77,7 +77,8 @@
            [:mode/source-flag [:enum "-r" "-s" "-b"]]
            [:mode/destinations {:optional true
                                 :doc "Of a rebase: the marked destinations, in marking order. Change ids, or the commit id of a source's parent outside the loaded revset. Empty: the cursor's change is the destination"}
-            [:vector :string]]]]
+            [:vector :string]]
+           [:mode/help? {:optional true :doc "Of a rebase: its widget shows the rebase docs"} :boolean]]]
    [:picker [:map
              [:mode/type [:= :picker]]
              [:mode/purpose [:enum :diff-tool :branch-diff :branch-base :bookmark-op :bookmark-set :push :pull :repo]]
@@ -272,12 +273,15 @@
    :pick/via           change of the moving set -> the source moving it
    :pick/reparented    the reparented changes: with -r, the children of a
                        source outside the moving set
-   :pick/immutable     how many changes of the moving set are immutable"
+   :pick/immutable     how many changes of the moving set are immutable
+   :pick/parents       the sources' current parents outside the moving set, in
+                       parent order; one outside the loaded revset is a commit id"
   [state]
   (let [{:mode/keys [type action sources source-flag destinations]} (:app/mode state)]
     (when (and (= :pick type) (= :rebase action))
       (let [es (entries state)
             by-commit (into {} (map (juxt :change/commit-id identity)) es)
+            by-id (into {} (map (juxt :change/id identity)) es)
             commit-of (into {} (map (juxt :change/id :change/commit-id)) es)
             children (reduce (fn [m {:change/keys [commit-id parents]}]
                                (reduce #(update %1 %2 (fnil conj []) commit-id) m parents))
@@ -318,7 +322,14 @@
                                     (remove moving))
                               es)
                             #{})
-         :pick/immutable (count (filter #(and (moving (:change/id %)) (:change/immutable? %)) es))}))))
+         :pick/immutable (count (filter #(and (moving (:change/id %)) (:change/immutable? %)) es))
+         :pick/parents (into []
+                         (comp (keep by-id)
+                               (mapcat :change/parents)
+                               (distinct)
+                               (map #(or (:change/id (by-commit %)) %))
+                               (remove moving))
+                         sources)}))))
 
 (defn rebase-args
   "The jj arguments rebasing the sources of `pick` (a rebase-pick): `dest-flag`

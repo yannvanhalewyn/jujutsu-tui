@@ -84,10 +84,11 @@ again on other changes to rebase several at once, and `s` to cycle the source
 mode between moving the revision, its descendants (`-s`) or the whole branch
 (`-b`).
 
-The log shows what the rebase does before you run it: `◆` sources, `◇` the
-rest of the moving set (tinted), `↰` reparented changes (the children an `-r`
-source leaves behind) and `◎` destinations. The status bar counts them, and
-the bottom panel shows the `jj rebase` command as it will run.
+The log shows what the rebase does before you run it: sources become `▲`,
+marked destinations `◎`, every change of the moving set gets a yellow rail in
+the gutter, and `↰` flags reparented changes (the children an `-r` source
+leaves behind). The widget at the bottom shows the `jj rebase` command as it
+will run, the source mode and the size of the moving set.
 
 | Key | In rebase pick |
 |---|---|
@@ -95,7 +96,8 @@ the bottom panel shows the `jj rebase` command as it will run.
 | `r` | add or remove the cursor's change as a source |
 | `s` | cycle the source mode `-r` → `-s` → `-b` |
 | `d` | mark or unmark the cursor's change as a destination, for a rebase onto several; without marks the cursor's change is the destination |
-| `p` | mark the sources' current parents as the destinations, to add or drop a parent of a merge |
+| `p` | mark the sources' current parents as the destinations, to add or drop a parent of a merge with `d`; again to unmark them |
+| `?` | rebase docs in the widget |
 | `esc` `q` | cancel |
 
 <img src="docs/media/rebase.gif" alt="Rebasing several changes after another in pick mode" width="800">

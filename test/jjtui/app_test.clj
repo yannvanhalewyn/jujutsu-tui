@@ -280,10 +280,23 @@
         (is (= ["gggg"] (get-in s [:app/mode :mode/sources])))
         (is (= ["bbbb" "cccc"] (get-in s [:app/mode :mode/destinations])))
         (is (= "cccc" (cursor-id s)))
-        (testing "then d drops one of them"
+        (is (= :info (get-in s [:app/message :message/level])) "saying what it did")
+        (testing "p again unmarks them"
+          (let [[s] (press s "p")]
+            (is (= :pick (get-in s [:app/mode :mode/type])))
+            (is (= [] (get-in s [:app/mode :mode/destinations])))))
+        (testing "d drops one of them; p then marks them all again"
           (let [[s fx] (press s "d" "enter")]
             (is (nil? (:app/mode s)))
-            (is (= ["rebase" "-r" "gggg" "-d" "bbbb"] (jj-args fx)))))))))
+            (is (= ["rebase" "-r" "gggg" "-d" "bbbb"] (jj-args fx))))
+          (is (= ["bbbb" "cccc"] (get-in (first (press s "d" "p")) [:app/mode :mode/destinations]))))))
+    (testing "? shows the rebase docs; esc closes them before it cancels the pick"
+      (let [[s] (press (loaded) "r" "?")
+            [s'] (press s "escape")]
+        (is (str/includes? (view/render s) "each source moves with its descendants"))
+        (is (= :pick (get-in s' [:app/mode :mode/type])))
+        (is (not (str/includes? (view/render s') "each source moves with its descendants")))
+        (is (nil? (:app/mode (first (press s' "escape")))))))))
 
 (deftest squash-pick-test
   (testing "s makes the cursor's change the source and steps to the next change, like r"
@@ -390,18 +403,19 @@
         row (fn [text id] (first (filter #(str/includes? % id) (str/split-lines text))))]
     (testing "-r: the source, its reparented child, and the cursor as the destination"
       (let [text (text-of "j" "r")]
-        (is (str/includes? (row text "gggg") "◆"))
+        (is (str/includes? (row text "gggg") "▲") "the source replaces its node")
         (is (str/includes? (row text "wwww") "↰"))
         (is (str/ends-with? (str/trimr (row text "cccc")) "destination"))
         (is (str/includes? text "‹-r revs› · -s +descendants · -b branch   moving 1 · reparenting 1 → cursor"))
         (is (str/includes? text "jj rebase -r gggg -d cccc"))))
     (testing "-s: the child joins the moving set; marked destinations"
       (let [text (text-of "j" "r" "s" "p")]
-        (is (str/includes? (row text "wwww") "◇"))
+        (is (str/includes? (row text "wwww") "▎"))
         (is (str/includes? (row text "bbbb") "◎"))
         (is (str/includes? (row text "cccc") "◎"))
         (is (not (str/includes? (row text "cccc") "destination")) "the cursor isn't the destination anymore")
-        (is (str/includes? text "‹-s +descendants› · -b branch   moving 2 → 2 destinations"))
+        (is (str/includes? text "‹-s +descendants› · -b branch   moving 2 → 2 destinations (current parents)"))
+        (is (not (str/includes? (text-of "j" "r" "s" "p" "d") "(current parents)")))
         (is (str/includes? text "jj rebase -s gggg -d bbbb -d cccc"))))
     (testing "the cursor inside the moving set is flagged"
       (is (str/includes? (row (text-of "j" "r" "s" "g") "wwww") st/inside-moving-set)))

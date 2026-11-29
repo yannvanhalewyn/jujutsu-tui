@@ -82,8 +82,15 @@
   {"n" :search/next "N" :search/prev "escape" :search/clear})
 
 (def pick-help
-  {:rebase "enter/o onto · a after · b before · r source · d destination · p parents · s mode · esc cancel"
-   :squash "enter/o squash into · s add/remove source · esc cancel"})
+  {:squash "enter/o squash into · s add/remove source · esc cancel"})
+
+(def rebase-pick-keys
+  "[[key label] ...] per group of the rebase pick's keys: finishing, sources,
+   destinations, the rest."
+  [[["enter/o" "onto"] ["a" "after"] ["b" "before"]]
+   [["r" "source"] ["s" "mode"]]
+   [["d" "destination"] ["p" "current parents"]]
+   [["?" "help"] ["esc" "cancel"]]])
 
 (defn display-key [k]
   (case k

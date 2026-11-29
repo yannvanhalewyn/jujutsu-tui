@@ -507,22 +507,23 @@
         :else [(next-change (assoc-in state [:app/mode :mode/destinations] (conj destinations id))) []]))
     [(error state "No change at cursor") []]))
 
-(defn- parents-as-destinations
-  "Replaces the marked destinations with the sources' current parents outside
-   the moving set, in parent order: the start for adding or dropping a
-   parent. A parent outside the loaded revset is kept by its commit id."
+(defn- toggle-parent-destinations
+  "Marks the sources' current parents as the destinations, in parent order:
+   the start for adding or dropping a parent with d. Unmarks them when they're
+   still exactly the destinations."
   [state]
-  (let [moving (:pick/moving (rebase-pick state))
-        parents (into []
-                  (comp (keep #(entry-by-change state %))
-                        (mapcat :change/parents)
-                        (distinct)
-                        (map #(or (:change/id (entry-by-commit state %)) %))
-                        (remove moving))
-                  (get-in state [:app/mode :mode/sources]))]
-    (if (empty? parents)
-      [(error state "No parents outside the moving set") []]
-      [(assoc-in state [:app/mode :mode/destinations] parents) []])))
+  (let [parents (:pick/parents (rebase-pick state))
+        n (count parents)]
+    (cond
+      (empty? parents) [(error state "No parents outside the moving set") []]
+      (= parents (get-in state [:app/mode :mode/destinations]))
+      [(info (assoc-in state [:app/mode :mode/destinations] [])
+         "Parents unmarked: the cursor's change is the destination")
+       []]
+      :else
+      [(info (assoc-in state [:app/mode :mode/destinations] parents)
+         (str n " current parent" (when (not= 1 n) "s") " marked as destinations: d adds or drops one, p unmarks"))
+       []])))
 
 (defn- finish-pick [state dest-flag]
   (let [{:mode/keys [action sources]} (:app/mode state)
@@ -961,14 +962,17 @@
 (defn- handle-pick-key [state k]
   (let [action (get keys/keymap k)
         search-step (#{:search/next :search/prev} (search-action state k))
-        rebase? (= :rebase (get-in state [:app/mode :mode/action]))]
+        rebase? (= :rebase (get-in state [:app/mode :mode/action]))
+        help? (get-in state [:app/mode :mode/help?])]
     (cond
+      (and help? (#{"escape" "q" "?"} k)) [(update state :app/mode dissoc :mode/help?) []]
       (#{"escape" "q"} k) [(info (assoc state :app/mode nil) "Cancelled") []]
+      (and rebase? (= "?" k)) [(assoc-in state [:app/mode :mode/help?] true) []]
       (#{"enter" "o"} k) (finish-pick state "-d")
       (and rebase? (= "a" k)) (finish-pick state "-A")
       (and rebase? (= "b" k)) (finish-pick state "-B")
       (and rebase? (= "d" k)) (toggle-destination state)
-      (and rebase? (= "p" k)) (parents-as-destinations state)
+      (and rebase? (= "p" k)) (toggle-parent-destinations state)
       (and rebase? (= "s" k))
       [(update-in state [:app/mode :mode/source-flag] {"-r" "-s" "-s" "-b" "-b" "-r"}) []]
       ;; The key that started the pick adds sources, as a chained r or s

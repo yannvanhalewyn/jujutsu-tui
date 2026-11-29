@@ -26,8 +26,8 @@
 
 (defn- palette [state]
   (if (:app/dark? state)
-    {:block 235 :cursor 237 :bar-fg 252 :bar-bg 236 :badge 5 :selected 238 :moving 58}
-    {:block 254 :cursor 252 :bar-fg 236 :bar-bg 253 :badge 5 :selected 252 :moving 230}))
+    {:block 235 :cursor 237 :bar-fg 252 :bar-bg 236 :badge 5 :selected 238}
+    {:block 254 :cursor 252 :bar-fg 236 :bar-bg 253 :badge 5 :selected 252}))
 
 (defn- width-of [s] (style/string-width s))
 
@@ -122,20 +122,71 @@
     (cons (separator state "Message")
       (map #(fg 1 %) (take 10 lines)))))
 
+(defn- rebase-status
+  "The state of the rebase `pick`: the source mode among the three, the size
+   of the moving set and where it goes."
+  [state pick]
+  (let [{:pick/keys [destinations marked? moving reparented immutable parents]} pick
+        {:repo/keys [revset ignore-immutable?]} (:app/repo state)
+        source-flag (get-in state [:app/mode :mode/source-flag])]
+    (str (str/join (dim " · ")
+           (for [[flag label] [["-r" "revs"] ["-s" "+descendants"] ["-b" "branch"]]]
+             (if (= flag source-flag)
+               (paint (str "‹" flag " " label "›") 1 "38;5;3")
+               (dim (str flag " " label)))))
+         "   moving " (count moving)
+         (when (seq reparented) (str " · reparenting " (count reparented)))
+         " → "
+         (if marked?
+           (str (count destinations) " destination" (when (not= 1 (count destinations)) "s")
+                (when (= destinations parents) (dim " (current parents)")))
+           "cursor")
+         (when (and (pos? immutable) (not ignore-immutable?))
+           (str "  " (fg 1 (str "⚠ " immutable " immutable"))))
+         (when revset (dim "  · revset may hide more")))))
+
+(def ^:private rebase-help
+  "[term explanation] rows of the rebase docs."
+  [["-r revs" "only the sources move; their children are reparented (↰) onto the sources' parents"]
+   ["-s +descendants" "each source moves with its descendants"]
+   ["-b branch" "each source moves with its whole branch, relative to the destinations"]
+   ["▲ ▎ ◎" "source · moving set · marked destination"]
+   ["destination" "the cursor's change, or every change marked with d: several make a merge"]
+   ["p" "marks the sources' current parents: then d adds or drops a parent, p again unmarks"]
+   ["enter/o" "onto the destinations (-d)"]
+   ["a" "after them, before their children (-A)"]
+   ["b" "before them, after their parents (-B)"]])
+
+(defn- key-hints
+  "Groups of [key label], the keys standing out."
+  [groups]
+  (str/join "    "
+    (for [group groups]
+      (str/join "  " (for [[k label] group] (str (paint k 1 "38;5;13") " " (dim label)))))))
+
 (defn- rebase-panel
-  "The jj command the rebase `pick` runs on enter, its ids shortened, and the
-   keys of the pick."
+  "The widget of the rebase `pick`: the jj command enter runs, its ids
+   shortened, the state of the pick, its docs when asked for, and its keys."
   [state pick]
   (let [short-ids (into {} (map (juxt :change/id :change/short-id)) (st/entries state))
         shorten #(cond
                    (short-ids %) (short-ids %)
                    (or (str/starts-with? % "-") (<= (count %) 12)) %
                    :else (subs % 0 12))
-        width (:app/width state)]
-    [(fit (str " " (bold (str/join " " (cons "jj" (map shorten (st/rebase-args state pick "-d")))))
-               (dim "   a/b: -A after / -B before instead of -d"))
-       width)
-     (fit (dim (str " " (:rebase keys/pick-help))) width)]))
+        help? (get-in state [:app/mode :mode/help?])
+        term-width (apply max (map (comp width-of first) rebase-help))
+        line #(fit (str "  " %) (:app/width state))]
+    (concat
+      [(separator state "Rebase")
+       (line (bold (str/join " " (cons "jj" (map shorten (st/rebase-args state pick "-d"))))))
+       (line (rebase-status state pick))]
+      (when help?
+        (concat [""]
+          (for [[term explanation] rebase-help]
+            (line (str (pad (fg 3 term) term-width) "  " explanation)))
+          [""]))
+      [(line (key-hints (cond-> keys/rebase-pick-keys
+                          help? (assoc-in [3 0 1] "close help"))))])))
 
 (defn panel-lines
   "Lines of the bottom panel (menus, pickers, prompts, the rebase pick's
@@ -262,6 +313,21 @@
     (set (when entry
            (keep-indexed (fn [i r] (when (and (= entry (:row/entry r)) (not= :other (:row/kind r))) i)) rows)))))
 
+(def ^:private graph-edge? #{" " "│" "|" "╷" "╎" "┆" ":"})
+
+(defn- restyle-node
+  "The node row `line` with its graph node replaced by `(f node)`. The node is
+   the first thing on the row that isn't the edge of another column, whatever
+   the node template draws."
+  [line f]
+  (let [tokens (vec (re-seq #"\u001b\[[0-9;]*m|(?s:.)" line))
+        at (first (keep-indexed (fn [i t]
+                                  (when-not (or (str/starts-with? t "\u001b") (graph-edge? t)) i))
+                    tokens))]
+    (if at
+      (apply str (update tokens at #(str reset (f %))))
+      line)))
+
 (defn- log-lines [state cursor-idx height width]
   (let [rows (st/rows state)
         mode (:app/mode state)
@@ -286,16 +352,21 @@
               node? (= :node (:row/kind row))
               cursor? (= i cursor-idx)
               in-block? (contains? block i)
+              ;; Every row of a moving change gets the rail; the node says why
               gutter (str (cond cursor? (fg 6 "▌") in-block? (fg 6 "▏") :else " ")
                           (cond
+                            moving? (fg 3 "▎")
                             (not node?) " "
-                            (contains? destinations id) (fg 6 "◎")
-                            (contains? sources id) (fg 3 "◆")
-                            moving? (fg (if (and (:change/immutable? entry) (not ignore-immutable?)) 1 3) "◇")
                             (contains? reparented id) (dim "↰")
+                            (contains? sources id) (fg 3 "◆")
                             (contains? marks id) (fg 5 "●")
                             match? (fg 3 "›")
                             :else " "))
+              node-style (when (and node? pick)
+                           (cond
+                             (contains? destinations id) (fn [_] (paint "◎" 1 "38;5;6"))
+                             (contains? sources id) (fn [_] (paint "▲" 1 "38;5;3"))
+                             moving? #(paint % 1 (str "38;5;" (if (and (:change/immutable? entry) (not ignore-immutable?)) 1 3)))))
               ;; What enter would do with the cursor's change, right-aligned
               label (when (and cursor? pick (> width 40))
                       (cond
@@ -303,7 +374,9 @@
                         (not marked?) (dim "destination")))
               content (case (:row/kind row)
                         :file (file-line row)
-                        (:node :text) (cond-> (:row/line row) match? (highlight query))
+                        (:node :text) (cond-> (:row/line row)
+                                        match? (highlight query)
+                                        node-style (restyle-node node-style))
                         (:row/line row))
               line (str gutter content)]
           (cond
@@ -313,7 +386,6 @@
               (str (with-bg line (:cursor pal) (- width lw)) (with-bg label (:cursor pal) lw)))
             cursor? (with-bg line (:cursor pal) width)
             in-block? (with-bg line (:block pal) width)
-            (and node? moving?) (with-bg line (:moving pal) width)
             :else (fit line width)))))))
 
 ;; ---------------------------------------------------------------------------
@@ -335,28 +407,6 @@
 ;; ---------------------------------------------------------------------------
 ;; Status bar
 
-(defn- rebase-status
-  "The state of the rebase `pick`: the source mode among the three, the size
-   of the moving set and where it goes."
-  [state pick]
-  (let [{:pick/keys [destinations marked? moving reparented immutable]} pick
-        {:repo/keys [revset ignore-immutable?]} (:app/repo state)
-        source-flag (get-in state [:app/mode :mode/source-flag])]
-    (str (str/join (dim " · ")
-           (for [[flag label] [["-r" "revs"] ["-s" "+descendants"] ["-b" "branch"]]]
-             (if (= flag source-flag)
-               (paint (str "‹" flag " " label "›") 1 "38;5;3")
-               (dim (str flag " " label)))))
-         "   moving " (count moving)
-         (when (seq reparented) (str " · reparenting " (count reparented)))
-         " → "
-         (if marked?
-           (str (count destinations) " destination" (when (not= 1 (count destinations)) "s"))
-           "cursor")
-         (when (and (pos? immutable) (not ignore-immutable?))
-           (str "  " (fg 1 (str "⚠ " immutable " immutable"))))
-         (when revset (dim "  · revset may hide more")))))
-
 (defn- status-line [state]
   (let [pal (palette state)
         {:mode/keys [type action] :as mode} (:app/mode state)
@@ -374,12 +424,12 @@
         {:message/keys [text level] :as msg} (:app/message state)
         left (cond
                (:app/busy state) (fg 3 (str "⟳ " (:app/busy state) "…"))
+               (and (= :pick type) (= :rebase action))
+               (str (when msg (if (= :error level) (fg 1 text) text)))
                (= :pick type)
                (str (when (= :error level) (str (fg 1 text) "  "))
-                    (if-let [pick (st/rebase-pick state)]
-                      (rebase-status state pick)
-                      (str "Pick destination for " (count (:mode/sources mode)) " change(s): "
-                           (dim (get keys/pick-help action)))))
+                    "Pick destination for " (count (:mode/sources mode)) " change(s): "
+                    (dim (get keys/pick-help action)))
                (= :picker type) (dim "type to filter · ↑/↓ move · enter select · esc cancel")
                (= :input type) (dim "enter submit · esc cancel")
                (= :describe type) (dim "enter save · ctrl+e edit in $EDITOR · esc cancel")
@@ -426,7 +476,7 @@
                             ["searched" "n/N match · / edit · esc clear"]
                             ["pick" "j/k move · enter select · esc cancel"]
                             ["rebase pick" "a after · b before · r source · s mode"]
-                            ["rebase pick" "d destination · p parents"]
+                            ["rebase pick" "d destination · p parents · ? docs"]
                             ["picker" "type to filter · ↑/↓ · enter · esc"]
                             ["menu" "option key · esc cancel"]]]])
         match? (fn [title [ks desc]]
