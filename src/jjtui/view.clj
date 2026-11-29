@@ -122,14 +122,11 @@
     (cons (separator state "Message")
       (map #(fg 1 %) (take 10 lines)))))
 
-(defn- source-mode-cycle
-  "The three source modes, the current one spelled out."
-  [source-flag]
-  (str/join (dim " · ")
-    (for [[flag label] [["-r" "revs"] ["-s" "+descendants"] ["-b" "branch"]]]
-      (if (= flag source-flag)
-        (paint (str "‹" flag " " label "›") 1 "38;5;3")
-        (dim flag)))))
+(defn- source-mode-chip
+  "The current source mode, on a background so a change of mode catches the eye."
+  [state source-flag]
+  (paint (str " " source-flag " " ({"-r" "revs" "-s" "+descendants" "-b" "branch"} source-flag) " ")
+    1 "38;5;3" (str "48;5;" (:selected (palette state)))))
 
 (defn- rebase-status
   "The state of the rebase `pick`: the size of the moving set and where it
@@ -447,7 +444,7 @@
         left (cond
                (:app/busy state) (fg 3 (str "⟳ " (:app/busy state) "…"))
                (and (= :pick type) (= :rebase action))
-               (hints (source-mode-cycle (:mode/source-flag mode))
+               (hints (source-mode-chip state (:mode/source-flag mode))
                  (cond-> (:rebase keys/hints)
                    (:mode/help? mode) (assoc-in [(dec (count (:rebase keys/hints))) 1] "close help")))
                (= :pick type)

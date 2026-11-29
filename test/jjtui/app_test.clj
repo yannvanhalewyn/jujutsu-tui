@@ -407,7 +407,7 @@
         (is (str/includes? (row text "wwww") "↰"))
         (is (str/ends-with? (str/trimr (row text "cccc")) "destination"))
         (is (str/includes? text "moving 1 · reparenting 1 → cursor"))
-        (is (str/includes? text "REBASE  ‹-r revs› · -s · -b │ enter/o onto") "the mode and keys are on the status bar")
+        (is (str/includes? text "REBASE   -r revs  │ enter/o onto") "the mode and keys are on the status bar")
         (is (str/includes? text "jj rebase -r gggg -d cccc"))))
     (testing "-s: the child joins the moving set; marked destinations"
       (let [text (text-of "j" "r" "s" "p")]
@@ -415,7 +415,7 @@
         (is (str/includes? (row text "bbbb") "◎"))
         (is (str/includes? (row text "cccc") "◎"))
         (is (not (str/includes? (row text "cccc") "destination")) "the cursor isn't the destination anymore")
-        (is (str/includes? text "-r · ‹-s +descendants› · -b │ Parents mode") "a message stands in for the keys")
+        (is (str/includes? text " -s +descendants  │ Parents mode") "a message stands in for the keys")
         (is (str/includes? text "moving 2 → 2 destinations (current parents)"))
         (is (not (str/includes? (text-of "j" "r" "s" "p" "d") "(current parents)")))
         (is (str/includes? text "jj rebase -s gggg -d bbbb -d cccc"))))
