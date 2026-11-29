@@ -81,16 +81,15 @@
    N create changes and escape clears the marks."
   {"n" :search/next "N" :search/prev "escape" :search/clear})
 
-(def pick-help
-  {:squash "enter/o squash into · s add/remove source · esc cancel"})
-
-(def rebase-pick-keys
-  "[[key label] ...] per group of the rebase pick's keys: finishing, sources,
-   destinations, the rest."
-  [[["enter/o" "onto"] ["a" "after"] ["b" "before"]]
-   [["r" "source"] ["s" "mode"]]
-   [["d" "destination"] ["p" "current parents"]]
-   [["?" "help"] ["esc" "cancel"]]])
+(def hints
+  "[key label] pairs the status bar shows per context, the most useful first:
+   those that don't fit are dropped from the end, except the last."
+  {:normal [["j/k" "move"] ["enter" "diff"] ["d" "describe"] ["n" "new"] ["e" "edit"] ["s" "squash"]
+            ["r" "rebase"] ["m" "mark"] ["/" "search"] ["tab" "files"] ["?" "help"]]
+   :searched [["n/N" "next/prev match"] ["esc" "clear search"] ["?" "help"]]
+   :rebase [["enter/o" "onto"] ["a" "after"] ["b" "before"] ["r" "source"] ["s" "mode"]
+            ["d" "destination"] ["p" "parents"] ["esc" "cancel"] ["?" "help"]]
+   :squash [["enter/o" "squash into"] ["s" "add/remove source"] ["esc" "cancel"]]})
 
 (defn display-key [k]
   (case k

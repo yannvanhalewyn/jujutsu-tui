@@ -88,7 +88,8 @@ The log shows what the rebase does before you run it: sources become `▲`,
 marked destinations `◎`, every change of the moving set gets a yellow rail in
 the gutter, and `↰` flags reparented changes (the children an `-r` source
 leaves behind). The widget at the bottom shows the `jj rebase` command as it
-will run, the source mode and the size of the moving set.
+will run and the size of the moving set; the status bar shows the source mode
+and the keys.
 
 | Key | In rebase pick |
 |---|---|
@@ -96,7 +97,7 @@ will run, the source mode and the size of the moving set.
 | `r` | add or remove the cursor's change as a source |
 | `s` | cycle the source mode `-r` → `-s` → `-b` |
 | `d` | mark or unmark the cursor's change as a destination, for a rebase onto several; without marks the cursor's change is the destination |
-| `p` | mark the sources' current parents as the destinations, to add or drop a parent of a merge with `d`; again to unmark them |
+| `p` | parents mode: the sources' current parents become the destinations, and `d` toggles each on or off, to add or drop a parent of a merge; again to leave it |
 | `?` | rebase docs in the widget |
 | `esc` `q` | cancel |
 

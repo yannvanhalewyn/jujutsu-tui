@@ -122,19 +122,22 @@
     (cons (separator state "Message")
       (map #(fg 1 %) (take 10 lines)))))
 
+(defn- source-mode-cycle
+  "The three source modes, the current one spelled out."
+  [source-flag]
+  (str/join (dim " · ")
+    (for [[flag label] [["-r" "revs"] ["-s" "+descendants"] ["-b" "branch"]]]
+      (if (= flag source-flag)
+        (paint (str "‹" flag " " label "›") 1 "38;5;3")
+        (dim flag)))))
+
 (defn- rebase-status
-  "The state of the rebase `pick`: the source mode among the three, the size
-   of the moving set and where it goes."
+  "The state of the rebase `pick`: the size of the moving set and where it
+   goes."
   [state pick]
   (let [{:pick/keys [destinations marked? moving reparented immutable parents]} pick
-        {:repo/keys [revset ignore-immutable?]} (:app/repo state)
-        source-flag (get-in state [:app/mode :mode/source-flag])]
-    (str (str/join (dim " · ")
-           (for [[flag label] [["-r" "revs"] ["-s" "+descendants"] ["-b" "branch"]]]
-             (if (= flag source-flag)
-               (paint (str "‹" flag " " label "›") 1 "38;5;3")
-               (dim (str flag " " label)))))
-         "   moving " (count moving)
+        {:repo/keys [revset ignore-immutable?]} (:app/repo state)]
+    (str "moving " (count moving)
          (when (seq reparented) (str " · reparenting " (count reparented)))
          " → "
          (if marked?
@@ -152,21 +155,25 @@
    ["-b branch" "each source moves with its whole branch, relative to the destinations"]
    ["▲ ▎ ◎" "source · moving set · marked destination"]
    ["destination" "the cursor's change, or every change marked with d: several make a merge"]
-   ["p" "marks the sources' current parents: then d adds or drops a parent, p again unmarks"]
+   ["p" "parents mode: the sources' current parents become the destinations, d toggles each on or off"]
    ["enter/o" "onto the destinations (-d)"]
    ["a" "after them, before their children (-A)"]
    ["b" "before them, after their parents (-B)"]])
 
 (defn- key-hints
-  "Groups of [key label], the keys standing out."
-  [groups]
-  (str/join "    "
-    (for [group groups]
-      (str/join "  " (for [[k label] group] (str (paint k 1 "38;5;13") " " (dim label)))))))
+  "The [key label] `hints` that fit `width`, the keys standing out: the first
+   ones, and always the last."
+  [hints width]
+  (let [join (fn [hints]
+               (str/join "  " (for [[k label] hints] (str (paint k 1 "38;5;13") " " (dim label)))))]
+    (or (first (filter #(<= (width-of %) width)
+                 (for [n (range (dec (count hints)) -1 -1)]
+                   (join (concat (take n hints) [(peek hints)])))))
+        (join [(peek hints)]))))
 
 (defn- rebase-panel
   "The widget of the rebase `pick`: the jj command enter runs, its ids
-   shortened, the state of the pick, its docs when asked for, and its keys."
+   shortened, the state of the pick and, when asked for, its docs."
   [state pick]
   (let [short-ids (into {} (map (juxt :change/id :change/short-id)) (st/entries state))
         shorten #(cond
@@ -183,10 +190,7 @@
       (when help?
         (concat [""]
           (for [[term explanation] rebase-help]
-            (line (str (pad (fg 3 term) term-width) "  " explanation)))
-          [""]))
-      [(line (key-hints (cond-> keys/rebase-pick-keys
-                          help? (assoc-in [3 0 1] "close help"))))])))
+            (line (str (pad (fg 3 term) term-width) "  " explanation))))))))
 
 (defn panel-lines
   "Lines of the bottom panel (menus, pickers, prompts, the rebase pick's
@@ -422,29 +426,7 @@
                 " jjtui ")
         badge (paint badge 1 "38;5;15" (str "48;5;" (if (= :pick type) 3 (:badge pal))))
         {:message/keys [text level] :as msg} (:app/message state)
-        left (cond
-               (:app/busy state) (fg 3 (str "⟳ " (:app/busy state) "…"))
-               (and (= :pick type) (= :rebase action))
-               (str (when msg (if (= :error level) (fg 1 text) text)))
-               (= :pick type)
-               (str (when (= :error level) (str (fg 1 text) "  "))
-                    "Pick destination for " (count (:mode/sources mode)) " change(s): "
-                    (dim (get keys/pick-help action)))
-               (= :picker type) (dim "type to filter · ↑/↓ move · enter select · esc cancel")
-               (= :input type) (dim "enter submit · esc cancel")
-               (= :describe type) (dim "enter save · ctrl+e edit in $EDITOR · esc cancel")
-               (= :search type) (dim "type to search · ↑/↓ next/prev match · enter keep · esc back")
-               (= :help type) (dim (cond
-                                     (ti/focused? (:mode/search mode)) "type to filter · enter done · esc clear"
-                                     (seq (ti/value (:mode/search mode))) "/ edit search · j/k scroll · esc clear · q close"
-                                     :else "/ search · j/k scroll · esc/q/? close"))
-               (message-lines state) (dim "(see message above)")
-               msg (if (= :error level) (fg 1 text) text)
-               (= :no-repo type) (dim "j/k move · enter or key select · type to filter · q quit")
-               (get-in state [:app/repo :repo/loading?]) (dim "loading…")
-               (get-in state [:app/repo :repo/search]) (dim "n/N next/prev match · esc clear search · ? help")
-               :else (dim "? help"))
-        {:repo/keys [dir marks ignore-immutable? revset search]} (:app/repo state)
+        {:repo/keys [dir marks ignore-immutable? revset search loading?]} (:app/repo state)
         right (str/join "  "
                 (remove nil?
                   [(when (and search (not= :search type))
@@ -454,10 +436,34 @@
                    (when revset (str (dim "revset ") revset))
                    (some-> dir fs/file-name bold)]))
         width (:app/width state)
-        right-w (width-of right)
-        left-space (max 0 (- width (width-of badge) 1 right-w 1))
-        left (fit left left-space)]
-    (str badge " " (pad left left-space) " " right)))
+        left-space (max 0 (- width (width-of badge) 1 (width-of right) 1))
+        message (when msg (if (= :error level) (fg 1 text) text))
+        ;; A message stands in for the key hints until the next key
+        hints (fn [prefix hints]
+                (let [prefix (if prefix (str prefix (dim " │ ")) "")]
+                  (str prefix (or message (key-hints hints (- left-space (width-of prefix)))))))
+        left (cond
+               (:app/busy state) (fg 3 (str "⟳ " (:app/busy state) "…"))
+               (and (= :pick type) (= :rebase action))
+               (hints (source-mode-cycle (:mode/source-flag mode))
+                 (cond-> (:rebase keys/hints)
+                   (:mode/help? mode) (assoc-in [(dec (count (:rebase keys/hints))) 1] "close help")))
+               (= :pick type)
+               (hints (str "Pick destination for " (count (:mode/sources mode)) " change(s)") (:squash keys/hints))
+               (= :picker type) (dim "type to filter · ↑/↓ move · enter select · esc cancel")
+               (= :input type) (dim "enter submit · esc cancel")
+               (= :describe type) (dim "enter save · ctrl+e edit in $EDITOR · esc cancel")
+               (= :search type) (dim "type to search · ↑/↓ next/prev match · enter keep · esc back")
+               (= :help type) (dim (cond
+                                     (ti/focused? (:mode/search mode)) "type to filter · enter done · esc clear"
+                                     (seq (ti/value (:mode/search mode))) "/ edit search · j/k scroll · esc clear · q close"
+                                     :else "/ search · j/k scroll · esc/q/? close"))
+               (message-lines state) (dim "(see message above)")
+               (= :no-repo type) (or message (dim "j/k move · enter or key select · type to filter · q quit"))
+               loading? (or message (dim "loading…"))
+               search (hints nil (:searched keys/hints))
+               :else (hints nil (:normal keys/hints)))]
+    (str badge " " (pad (fit left left-space) left-space) " " right)))
 
 ;; ---------------------------------------------------------------------------
 ;; Help

@@ -406,7 +406,8 @@
         (is (str/includes? (row text "gggg") "▲") "the source replaces its node")
         (is (str/includes? (row text "wwww") "↰"))
         (is (str/ends-with? (str/trimr (row text "cccc")) "destination"))
-        (is (str/includes? text "‹-r revs› · -s +descendants · -b branch   moving 1 · reparenting 1 → cursor"))
+        (is (str/includes? text "moving 1 · reparenting 1 → cursor"))
+        (is (str/includes? text "REBASE  ‹-r revs› · -s · -b │ enter/o onto") "the mode and keys are on the status bar")
         (is (str/includes? text "jj rebase -r gggg -d cccc"))))
     (testing "-s: the child joins the moving set; marked destinations"
       (let [text (text-of "j" "r" "s" "p")]
@@ -414,7 +415,8 @@
         (is (str/includes? (row text "bbbb") "◎"))
         (is (str/includes? (row text "cccc") "◎"))
         (is (not (str/includes? (row text "cccc") "destination")) "the cursor isn't the destination anymore")
-        (is (str/includes? text "‹-s +descendants› · -b branch   moving 2 → 2 destinations (current parents)"))
+        (is (str/includes? text "-r · ‹-s +descendants› · -b │ Parents mode") "a message stands in for the keys")
+        (is (str/includes? text "moving 2 → 2 destinations (current parents)"))
         (is (not (str/includes? (text-of "j" "r" "s" "p" "d") "(current parents)")))
         (is (str/includes? text "jj rebase -s gggg -d bbbb -d cccc"))))
     (testing "the cursor inside the moving set is flagged"
@@ -424,6 +426,23 @@
       (let [text (text-of "!" "G" "r" "s")]
         (is (not (str/includes? text "⚠")))
         (is (str/includes? text "jj rebase -s mmmm -d mmmm --ignore-immutable"))))))
+
+(deftest status-hints-test
+  (let [status #(last (str/split-lines (help-text %)))]
+    (testing "the status bar shows the common keys"
+      (is (str/includes? (status (loaded)) "r rebase"))
+      (is (str/includes? (status (loaded)) "? help")))
+    (testing "too narrow for all of them, it drops whole hints from the end but help"
+      (let [line (status (assoc (loaded) :app/width 50))]
+        (is (str/includes? line "j/k move"))
+        (is (not (str/includes? line "r rebase")))
+        (is (str/includes? line "? help"))
+        (is (not (str/includes? line "…")))))
+    (testing "a message stands in for them until the next key"
+      (let [[s] (press (loaded) "r" "escape")]
+        (is (str/includes? (status s) "Cancelled"))
+        (is (not (str/includes? (status s) "? help")))
+        (is (str/includes? (status (first (press s "j"))) "? help"))))))
 
 (deftest help-search-test
   (let [[s] (press (loaded) "?" "/" "p" "u" "s" "h")]

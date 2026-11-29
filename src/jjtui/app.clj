@@ -508,9 +508,9 @@
     [(error state "No change at cursor") []]))
 
 (defn- toggle-parent-destinations
-  "Marks the sources' current parents as the destinations, in parent order:
-   the start for adding or dropping a parent with d. Unmarks them when they're
-   still exactly the destinations."
+  "Enters parents mode: the sources' current parents become the destinations,
+   in parent order, for d to toggle each on or off. Leaves it, unmarking them,
+   when they're still exactly the destinations."
   [state]
   (let [parents (:pick/parents (rebase-pick state))
         n (count parents)]
@@ -518,11 +518,11 @@
       (empty? parents) [(error state "No parents outside the moving set") []]
       (= parents (get-in state [:app/mode :mode/destinations]))
       [(info (assoc-in state [:app/mode :mode/destinations] [])
-         "Parents unmarked: the cursor's change is the destination")
+         "Left parents mode: the cursor's change is the destination")
        []]
       :else
       [(info (assoc-in state [:app/mode :mode/destinations] parents)
-         (str n " current parent" (when (not= 1 n) "s") " marked as destinations: d adds or drops one, p unmarks"))
+         (str "Parents mode: d toggles " (if (= 1 n) "the parent" "a parent") " · p leaves"))
        []])))
 
 (defn- finish-pick [state dest-flag]
