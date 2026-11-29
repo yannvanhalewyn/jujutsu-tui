@@ -27,6 +27,17 @@
      (str "◆  " (marker {:id "mmmm" :commit "cm" :parents [] :immutable? true :description "M"}) "mmmm")
      "│  M"]))
 
+(def merge-log-output
+  "@ on top of the merge gggg of bbbb and cccc, both on the immutable mmmm."
+  (str/join "\n"
+    [(str "@    " (marker {:id "wwww" :commit "cw" :parents ["cg"] :wc? true}) "wwww")
+     (str "○    " (marker {:id "gggg" :commit "cg" :parents ["cb" "cc"] :description "G"}) "gggg")
+     "├─╮"
+     (str "│ ○  " (marker {:id "cccc" :commit "cc" :parents ["cm"] :description "C"}) "cccc")
+     (str "○ │  " (marker {:id "bbbb" :commit "cb" :parents ["cm"] :description "B"}) "bbbb")
+     "├─╯"
+     (str "◆  " (marker {:id "mmmm" :commit "cm" :parents [] :immutable? true :description "M"}) "mmmm")]))
+
 (defn- checked
   "Asserts that `x` matches `schema`, returning it."
   [schema x]
@@ -46,13 +57,15 @@
   {:type :msg/log-loaded :msg/gen gen :msg/result (log/parse output)})
 
 (defn- loaded
-  "A state with the sample log loaded, cursor on the working copy."
-  []
-  (let [s (checked st/State (assoc (app/init-state {:config (config/user->internal config/defaults)
-                                                    :repo {:repo/dir "/repo" :repo/base-template "t"}})
-                              :app/width 100 :app/height 30))
-        [s [fx]] (app/start s)]
-    (first (step s (loaded-msg (:fx/gen fx) log-output)))))
+  "A state with `output` (the sample log by default) loaded, cursor on the
+   working copy."
+  ([] (loaded log-output))
+  ([output]
+   (let [s (checked st/State (assoc (app/init-state {:config (config/user->internal config/defaults)
+                                                     :repo {:repo/dir "/repo" :repo/base-template "t"}})
+                               :app/width 100 :app/height 30))
+         [s [fx]] (app/start s)]
+     (first (step s (loaded-msg (:fx/gen fx) output))))))
 
 (defn- press
   "Feeds keys through update-state. Returns [state effects-of-last-key]."
@@ -169,11 +182,11 @@
       (let [[s] (press (loaded) "j" "j" "j" "m" "g" "r")]
         (is (= ["aaaa"] (get-in s [:app/mode :mode/sources])))
         (is (= "wwww" (cursor-id s)))))
-    (testing "s cycles the source mode, a inserts after the target"
+    (testing "s cycles the source mode, a inserts after the destination"
       (let [[s fx] (press s "s" "j" "j" "a")]
         (is (nil? (:app/mode s)))
         (is (= ["rebase" "-s" "wwww" "-A" "aaaa"] (jj-args fx)))))
-    (testing "enter rebases onto the target"
+    (testing "enter rebases onto the destination"
       (let [[_ fx] (press s "G" "enter")]
         (is (= ["rebase" "-r" "wwww" "-d" "mmmm"] (jj-args fx)))))
     (testing "can't rebase onto a source"
@@ -199,6 +212,78 @@
       (let [[s] (press (loaded) "!" "r" "G")
             [_ fx] (press s "enter")]
         (is (= ["rebase" "-r" "wwww" "-d" "mmmm" "--ignore-immutable"] (jj-args fx)))))))
+
+(deftest rebase-moving-set-test
+  (let [moving #(:pick/moving (st/rebase-pick %))
+        ;; aaaa is the source, bbbb and wwww descend from it
+        [s] (press (loaded) "j" "j" "j" "r" "s" "k" "k")]
+    (is (= "bbbb" (cursor-id s)))
+    (is (= #{"aaaa" "bbbb" "wwww"} (moving s)) "-s moves the descendants of the source")
+    (testing "a change in the moving set can't be the destination"
+      (let [[s' fx] (press s "enter")]
+        (is (empty? fx))
+        (is (= :pick (get-in s' [:app/mode :mode/type])))
+        (is (= {:message/text st/inside-moving-set :message/level :error} (:app/message s')))))
+    (testing "nor be marked as one"
+      (let [[s' fx] (press s "d")]
+        (is (empty? fx))
+        (is (= [] (get-in s' [:app/mode :mode/destinations])))
+        (is (= :error (get-in s' [:app/message :message/level])))))
+    (testing "r on a change a source already moves is refused"
+      (let [[s'] (press s "r")]
+        (is (= ["aaaa"] (get-in s' [:app/mode :mode/sources])))
+        (is (= "bbbb" (cursor-id s')))
+        (is (= "already moving via aaaa" (get-in s' [:app/message :message/text])))))
+    (testing "a destination marked before the source mode swallowed it blocks the rebase"
+      (let [[s' fx] (press (loaded) "j" "j" "j" "r" "g" "d" "G" "s" "enter")]
+        (is (= ["wwww"] (get-in s' [:app/mode :mode/destinations])))
+        (is (empty? fx))
+        (is (= st/inside-moving-set (get-in s' [:app/message :message/text])))))
+    (testing "cycling the source mode keeps every source, redundant or not"
+      (let [[s fx] (press (loaded) "r" "r" "s" "G" "enter")]
+        (is (= ["rebase" "-s" "wwww" "-s" "bbbb" "-d" "mmmm"] (jj-args fx)))
+        (is (nil? (:app/mode s))))
+      (let [[s] (press (loaded) "r" "r" "s" "s" "s")]
+        (is (= "-r" (get-in s [:app/mode :mode/source-flag])))
+        (is (= ["wwww" "bbbb"] (get-in s [:app/mode :mode/sources])))))
+    (testing "-b moves the branch of the source relative to the destination"
+      (let [[s] (press (loaded) "r" "s" "s")]
+        (is (= #{"wwww"} (moving s)) "the cursor, on bbbb, is the destination")
+        (is (= #{"wwww" "bbbb" "aaaa"} (moving (first (press s "G")))) "following the cursor")
+        (testing "until a destination is marked"
+          (let [[s] (press s "G" "k" "d")]
+            (is (= ["aaaa"] (get-in s [:app/mode :mode/destinations])))
+            (is (= "mmmm" (cursor-id s)))
+            (is (= #{"wwww" "bbbb"} (moving s)))))))
+    (testing "-r reparents the children of the source"
+      (let [[s] (press (loaded) "j" "j" "j" "r")]
+        (is (= #{"aaaa"} (moving s)))
+        (is (= #{"bbbb"} (:pick/reparented (st/rebase-pick s))))))))
+
+(deftest rebase-destinations-test
+  (let [[s] (press (loaded) "r" "d" "d")]
+    (testing "d marks the cursor's change as a destination and steps on, like r"
+      (is (= ["bbbb" "aaaa"] (get-in s [:app/mode :mode/destinations])))
+      (is (= "mmmm" (cursor-id s))))
+    (testing "the rebase goes onto the marked destinations, in marking order, wherever the cursor is"
+      (is (= ["rebase" "-r" "wwww" "-d" "bbbb" "-d" "aaaa"] (jj-args (second (press s "enter")))))
+      (is (= ["rebase" "-r" "wwww" "-A" "bbbb" "-A" "aaaa"] (jj-args (second (press s "a")))))
+      (is (= ["rebase" "-r" "wwww" "-B" "bbbb" "-B" "aaaa"] (jj-args (second (press s "b"))))))
+    (testing "unmarking the last destination falls back to the cursor instead of cancelling"
+      (let [[s] (press (loaded) "r" "d" "k" "d")]
+        (is (= :pick (get-in s [:app/mode :mode/type])))
+        (is (= [] (get-in s [:app/mode :mode/destinations])))
+        (is (= "aaaa" (cursor-id s)))
+        (is (= ["rebase" "-r" "wwww" "-d" "aaaa"] (jj-args (second (press s "enter")))))))
+    (testing "p marks the parents of the source, in parent order"
+      (let [[s] (press (loaded merge-log-output) "j" "r" "p")]
+        (is (= ["gggg"] (get-in s [:app/mode :mode/sources])))
+        (is (= ["bbbb" "cccc"] (get-in s [:app/mode :mode/destinations])))
+        (is (= "cccc" (cursor-id s)))
+        (testing "then d drops one of them"
+          (let [[s fx] (press s "d" "enter")]
+            (is (nil? (:app/mode s)))
+            (is (= ["rebase" "-r" "gggg" "-d" "bbbb"] (jj-args fx)))))))))
 
 (deftest squash-pick-test
   (testing "s makes the cursor's change the source and steps to the next change, like r"
@@ -299,6 +384,32 @@
       (is (= ["jj" "resolve" "-r" "bbbb" "b.clj" "--ignore-immutable"] (get-in s [:app/exec :exec/argv]))))))
 
 (defn- help-text [s] (str/join "\n" (map #(str/replace % #"\u001b\[[0-9;]*m" "") (str/split-lines (view/render s)))))
+
+(deftest rebase-pick-view-test
+  (let [text-of #(help-text (first (apply press (loaded merge-log-output) %&)))
+        row (fn [text id] (first (filter #(str/includes? % id) (str/split-lines text))))]
+    (testing "-r: the source, its reparented child, and the cursor as the destination"
+      (let [text (text-of "j" "r")]
+        (is (str/includes? (row text "gggg") "◆"))
+        (is (str/includes? (row text "wwww") "↰"))
+        (is (str/ends-with? (str/trimr (row text "cccc")) "destination"))
+        (is (str/includes? text "‹-r revs› · -s +descendants · -b branch   moving 1 · reparenting 1 → cursor"))
+        (is (str/includes? text "jj rebase -r gggg -d cccc"))))
+    (testing "-s: the child joins the moving set; marked destinations"
+      (let [text (text-of "j" "r" "s" "p")]
+        (is (str/includes? (row text "wwww") "◇"))
+        (is (str/includes? (row text "bbbb") "◎"))
+        (is (str/includes? (row text "cccc") "◎"))
+        (is (not (str/includes? (row text "cccc") "destination")) "the cursor isn't the destination anymore")
+        (is (str/includes? text "‹-s +descendants› · -b branch   moving 2 → 2 destinations"))
+        (is (str/includes? text "jj rebase -s gggg -d bbbb -d cccc"))))
+    (testing "the cursor inside the moving set is flagged"
+      (is (str/includes? (row (text-of "j" "r" "s" "g") "wwww") st/inside-moving-set)))
+    (testing "immutable changes in the moving set are counted, unless they're ignored"
+      (is (str/includes? (text-of "G" "r" "s") "moving 5 → cursor  ⚠ 1 immutable"))
+      (let [text (text-of "!" "G" "r" "s")]
+        (is (not (str/includes? text "⚠")))
+        (is (str/includes? text "jj rebase -s mmmm -d mmmm --ignore-immutable"))))))
 
 (deftest help-search-test
   (let [[s] (press (loaded) "?" "/" "p" "u" "s" "h")]

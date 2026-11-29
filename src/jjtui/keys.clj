@@ -82,7 +82,7 @@
   {"n" :search/next "N" :search/prev "escape" :search/clear})
 
 (def pick-help
-  {:rebase "enter/o onto · a after · b before · r add/remove source · s source mode · esc cancel"
+  {:rebase "enter/o onto · a after · b before · r source · d destination · p parents · s mode · esc cancel"
    :squash "enter/o squash into · s add/remove source · esc cancel"})
 
 (defn display-key [k]

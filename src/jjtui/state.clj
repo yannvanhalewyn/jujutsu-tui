@@ -74,7 +74,10 @@
            [:mode/type [:= :pick]]
            [:mode/action [:enum :rebase :squash]]
            [:mode/sources {:doc "Change ids"} [:vector :string]]
-           [:mode/source-flag [:enum "-r" "-s" "-b"]]]]
+           [:mode/source-flag [:enum "-r" "-s" "-b"]]
+           [:mode/destinations {:optional true
+                                :doc "Of a rebase: the marked destinations, in marking order. Change ids, or the commit id of a source's parent outside the loaded revset. Empty: the cursor's change is the destination"}
+            [:vector :string]]]]
    [:picker [:map
              [:mode/type [:= :picker]]
              [:mode/purpose [:enum :diff-tool :branch-diff :branch-base :bookmark-op :bookmark-set :push :pull :repo]]
@@ -243,6 +246,89 @@
 (defn cursor-entry [state]
   (when-let [row (cursor-row state)]
     (row-entry state row)))
+
+;; ---------------------------------------------------------------------------
+;; Rebase pick
+
+(def inside-moving-set
+  "Why a change can't be a destination."
+  "✗ inside moving set")
+
+(defn- reach
+  "`start` and everything reachable from it through `step` (node -> nodes)."
+  [start step]
+  (loop [seen (set start) todo (vec start)]
+    (if (empty? todo)
+      seen
+      (let [new (vec (remove seen (step (peek todo))))]
+        (recur (into seen new) (into (pop todo) new))))))
+
+(defn rebase-pick
+  "The rebase pick in progress, derived from the loaded changes alone; nil
+   outside one. Changes are change ids:
+   :pick/destinations  the marked destinations, else the cursor's change
+   :pick/marked?       whether destinations are marked
+   :pick/moving        the moving set; it always holds the sources
+   :pick/via           change of the moving set -> the source moving it
+   :pick/reparented    the reparented changes: with -r, the children of a
+                       source outside the moving set
+   :pick/immutable     how many changes of the moving set are immutable"
+  [state]
+  (let [{:mode/keys [type action sources source-flag destinations]} (:app/mode state)]
+    (when (and (= :pick type) (= :rebase action))
+      (let [es (entries state)
+            by-commit (into {} (map (juxt :change/commit-id identity)) es)
+            commit-of (into {} (map (juxt :change/id :change/commit-id)) es)
+            children (reduce (fn [m {:change/keys [commit-id parents]}]
+                               (reduce #(update %1 %2 (fnil conj []) commit-id) m parents))
+                       {}
+                       es)
+            loaded-parents (fn [commit] (filter by-commit (:change/parents (by-commit commit))))
+            cursor-id (:change/id (cursor-entry state))
+            dests (cond
+                    (seq destinations) destinations
+                    cursor-id [cursor-id]
+                    :else [])
+            ;; -b moves roots(D..S)::, so the ancestors of the destinations stay
+            held (when (= "-b" source-flag) (reach (keep commit-of dests) loaded-parents))
+            moved (fn [source]
+                    (when-let [commit (commit-of source)]
+                      (case source-flag
+                        "-r" [commit]
+                        "-s" (reach [commit] children)
+                        "-b" (reach (remove held (reach [commit] loaded-parents)) children))))
+            via (reduce (fn [m source]
+                          (reduce (fn [m commit]
+                                    (let [id (:change/id (by-commit commit))]
+                                      (cond-> m (not (contains? m id)) (assoc id source))))
+                            m
+                            (moved source)))
+                  (zipmap sources sources)
+                  sources)
+            moving (set (keys via))
+            source-commits (set (keep commit-of sources))]
+        {:pick/destinations dests
+         :pick/marked? (boolean (seq destinations))
+         :pick/moving moving
+         :pick/via via
+         :pick/reparented (if (= "-r" source-flag)
+                            (into #{}
+                              (comp (filter #(some source-commits (:change/parents %)))
+                                    (map :change/id)
+                                    (remove moving))
+                              es)
+                            #{})
+         :pick/immutable (count (filter #(and (moving (:change/id %)) (:change/immutable? %)) es))}))))
+
+(defn rebase-args
+  "The jj arguments rebasing the sources of `pick` (a rebase-pick): `dest-flag`
+   (-d onto, -A after, -B before) repeats per destination, in marking order."
+  [state pick dest-flag]
+  (let [{:mode/keys [sources source-flag]} (:app/mode state)]
+    (cond-> (-> ["rebase"]
+              (into (mapcat (fn [id] [source-flag id])) sources)
+              (into (mapcat (fn [id] [dest-flag id])) (:pick/destinations pick)))
+      (get-in state [:app/repo :repo/ignore-immutable?]) (conj "--ignore-immutable"))))
 
 ;; ---------------------------------------------------------------------------
 ;; Search

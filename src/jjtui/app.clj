@@ -11,8 +11,9 @@
     [jjtui.graph :as graph]
     [jjtui.keys :as keys]
     [jjtui.log :as log]
-    [jjtui.state :refer [cursor-entry cursor-index cursor-row entries picker-matches
-                         row-cursor rows search-matches selectable-indices]]
+    [jjtui.state :as st :refer [cursor-entry cursor-index cursor-row entries picker-matches
+                                rebase-args rebase-pick row-cursor rows search-matches
+                                selectable-indices]]
     [jjtui.view :as view]))
 
 ;; ---------------------------------------------------------------------------
@@ -437,17 +438,17 @@
 (defn- entry-by-change [state change-id]
   (first (filter #(= change-id (:change/id %)) (entries state))))
 
-(defn- rebase [state dest-flag]
-  (let [{:mode/keys [sources source-flag]} (:app/mode state)
-        target (cursor-entry state)]
+(defn- rebase
+  "Rebases the moving set onto (-d), after (-A) or before (-B) the
+   destinations: the marked ones, else the cursor's change."
+  [state dest-flag]
+  (let [{:pick/keys [destinations moving] :as pick} (rebase-pick state)]
     (cond
-      (nil? target) [(error state "No change at cursor") []]
-      (some #{(:change/id target)} sources) [(error state "Can't rebase a change onto itself") []]
+      (empty? destinations) [(error state "No change at cursor") []]
+      (some moving destinations) [(error state st/inside-moving-set) []]
       :else
       (run-jj (assoc state :app/mode nil)
-        (ignore-immutable state (-> ["rebase"]
-                                  (into (mapcat (fn [id] [source-flag id]) sources))
-                                  (into [dest-flag (:change/id target)])))
+        (rebase-args state pick dest-flag)
         {:label "Rebasing" :clear-marks? true}))))
 
 (defn- next-change
@@ -461,14 +462,15 @@
 (defn- start-pick
   "Enters pick mode with `sources` as the changes to rebase or squash. Like a
    chained r or s, steps past the cursor's change when it's one of them, so
-   enter right away targets the next change."
+   enter right away picks the next change as the destination."
   [state action sources]
   (if (empty? sources)
     [(error state "No change at cursor") []]
-    (let [state (assoc state :app/mode {:mode/type :pick
-                                        :mode/action action
-                                        :mode/sources (ids sources)
-                                        :mode/source-flag "-r"})]
+    (let [state (assoc state :app/mode (cond-> {:mode/type :pick
+                                                :mode/action action
+                                                :mode/sources (ids sources)
+                                                :mode/source-flag "-r"}
+                                         (= :rebase action) (assoc :mode/destinations [])))]
       [(cond-> state
          (some #{(:change/id (cursor-entry state))} (ids sources)) next-change)
        []])))
@@ -477,16 +479,50 @@
   "Adds the cursor's change to the changes being rebased or squashed, or removes
    it when already there, then steps to the next change like marking does.
    Removing the last one cancels the pick, as esc does. Every rebase source
-   gets the same -r/-s/-b flag, as with marks."
+   gets the same -r/-s/-b flag, as with marks, and a change another source
+   already moves (-s, -b) can't become one."
   [state]
   (if-let [id (:change/id (cursor-entry state))]
-    (let [sources (get-in state [:app/mode :mode/sources])]
+    (let [sources (get-in state [:app/mode :mode/sources])
+          via (get (:pick/via (rebase-pick state)) id)]
       (cond
-        (not (some #{id} sources))
-        [(next-change (assoc-in state [:app/mode :mode/sources] (conj sources id))) []]
         (= [id] sources) [(info (assoc state :app/mode nil) "Cancelled") []]
-        :else [(next-change (assoc-in state [:app/mode :mode/sources] (filterv #(not= id %) sources))) []]))
+        (some #{id} sources)
+        [(next-change (assoc-in state [:app/mode :mode/sources] (filterv #(not= id %) sources))) []]
+        via [(error state (str "already moving via " (or (:change/short-id (entry-by-change state via)) via))) []]
+        :else [(next-change (assoc-in state [:app/mode :mode/sources] (conj sources id))) []]))
     [(error state "No change at cursor") []]))
+
+(defn- toggle-destination
+  "Marks the cursor's change as a destination of the rebase, or unmarks it,
+   then steps to the next change like marking does. Without marked
+   destinations the cursor's change is the destination again."
+  [state]
+  (if-let [id (:change/id (cursor-entry state))]
+    (let [destinations (get-in state [:app/mode :mode/destinations])]
+      (cond
+        (some #{id} destinations)
+        [(next-change (assoc-in state [:app/mode :mode/destinations] (filterv #(not= id %) destinations))) []]
+        (contains? (:pick/moving (rebase-pick state)) id) [(error state st/inside-moving-set) []]
+        :else [(next-change (assoc-in state [:app/mode :mode/destinations] (conj destinations id))) []]))
+    [(error state "No change at cursor") []]))
+
+(defn- parents-as-destinations
+  "Replaces the marked destinations with the sources' current parents outside
+   the moving set, in parent order: the start for adding or dropping a
+   parent. A parent outside the loaded revset is kept by its commit id."
+  [state]
+  (let [moving (:pick/moving (rebase-pick state))
+        parents (into []
+                  (comp (keep #(entry-by-change state %))
+                        (mapcat :change/parents)
+                        (distinct)
+                        (map #(or (:change/id (entry-by-commit state %)) %))
+                        (remove moving))
+                  (get-in state [:app/mode :mode/sources]))]
+    (if (empty? parents)
+      [(error state "No parents outside the moving set") []]
+      [(assoc-in state [:app/mode :mode/destinations] parents) []])))
 
 (defn- finish-pick [state dest-flag]
   (let [{:mode/keys [action sources]} (:app/mode state)
@@ -931,6 +967,8 @@
       (#{"enter" "o"} k) (finish-pick state "-d")
       (and rebase? (= "a" k)) (finish-pick state "-A")
       (and rebase? (= "b" k)) (finish-pick state "-B")
+      (and rebase? (= "d" k)) (toggle-destination state)
+      (and rebase? (= "p" k)) (parents-as-destinations state)
       (and rebase? (= "s" k))
       [(update-in state [:app/mode :mode/source-flag] {"-r" "-s" "-s" "-b" "-b" "-r"}) []]
       ;; The key that started the pick adds sources, as a chained r or s
