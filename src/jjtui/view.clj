@@ -362,15 +362,17 @@
                             moving? (fg 3 "▎")
                             (not node?) " "
                             (contains? reparented id) (dim "↰")
-                            (contains? sources id) (fg 3 "◆")
                             (contains? marks id) (fg 5 "●")
                             match? (fg 3 "›")
                             :else " "))
-              node-style (when (and node? pick)
-                           (cond
-                             (contains? destinations id) (fn [_] (paint "◎" 1 "38;5;6"))
-                             (contains? sources id) (fn [_] (paint "▲" 1 "38;5;3"))
-                             moving? #(paint % 1 (str "38;5;" (if (and (:change/immutable? entry) (not ignore-immutable?)) 1 3)))))
+              node-style (cond
+                           (not node?) nil
+                           pick (cond
+                                  (contains? destinations id) (fn [_] (paint "◎" 1 "38;5;6"))
+                                  (contains? sources id) (fn [_] (paint "▲" 1 "38;5;3"))
+                                  moving? #(paint % 1 (str "38;5;" (if (and (:change/immutable? entry) (not ignore-immutable?)) 1 3))))
+                           ;; A squash pick: its sources go down into the destination
+                           (contains? sources id) (fn [_] (paint "▼" 1 "38;5;3")))
               ;; What enter would do with the cursor's change, right-aligned
               label (when (and cursor? pick (> width 40))
                       (cond

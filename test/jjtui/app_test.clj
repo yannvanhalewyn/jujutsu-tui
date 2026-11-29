@@ -427,6 +427,14 @@
         (is (not (str/includes? text "⚠")))
         (is (str/includes? text "jj rebase -s mmmm -d mmmm --ignore-immutable"))))))
 
+(deftest squash-pick-view-test
+  (let [lines (str/split-lines (help-text (first (press (loaded) "s" "s"))))
+        row (fn [id] (first (filter #(str/includes? % id) lines)))]
+    (testing "the sources of a squash replace their node"
+      (is (str/includes? (row "wwww") "▼  wwww"))
+      (is (str/includes? (row "bbbb") "▼  bbbb"))
+      (is (str/includes? (row "aaaa") "○  aaaa")))))
+
 (deftest status-hints-test
   (let [status #(last (str/split-lines (help-text %)))]
     (testing "the status bar shows the common keys"
