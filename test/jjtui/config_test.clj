@@ -60,3 +60,17 @@
     (testing "flags are coerced to booleans"
       (is (true? (:config/show-files? cfg)))
       (is (false? (:config/split? cfg))))))
+
+(deftest clipboard-command-test
+  (testing "the first installed of pbcopy, wl-copy and xclip"
+    (is (= ["pbcopy"] (:clipboard-command (config/merge-config nil #{"pbcopy" "xclip"}))))
+    (is (= ["wl-copy"] (:clipboard-command (config/merge-config nil #{"wl-copy" "xclip"}))))
+    (is (= ["xclip" "-selection" "clipboard"] (:clipboard-command (config/merge-config nil #{"xclip"})))))
+  (testing "none when none is installed"
+    (is (nil? (:clipboard-command (config/merge-config nil (constantly false))))))
+  (testing "nil in the config, as the documented default reads, still detects"
+    (is (= ["pbcopy"] (:clipboard-command (config/merge-config {:clipboard-command nil} #{"pbcopy"})))))
+  (testing "the user's command wins over an installed one, as a string or an argv vector"
+    (doseq [cmd ["tmux load-buffer -" ["tmux" "load-buffer" "-"]]]
+      (is (= cmd (:config/clipboard-command
+                   (config/user->internal (config/merge-config {:clipboard-command cmd} #{"pbcopy"}))))))))

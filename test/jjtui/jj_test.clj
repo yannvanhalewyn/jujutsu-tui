@@ -3,6 +3,7 @@
    template language fails here rather than in the TUI."
   (:require
     [babashka.fs :as fs]
+    [clojure.string :as str]
     [clojure.test :refer [deftest is testing]]
     [jjtui.graph :as graph]
     [jjtui.jj :as jj]
@@ -26,7 +27,19 @@
           (is (:change/working-copy? (first entries)))
           (is (= ["feature/login"] (:change/bookmarks (nth entries 2))))
           (is (:change/immutable? (nth entries 5)) "main is pushed, so immutable")
+          (is (every? #(and (<= 8 (count (:change/short-commit-id %)))
+                            (str/starts-with? (:change/commit-id %) (:change/short-commit-id %)))
+                entries)
+            "the short commit id is a prefix of at least 8 characters")
           (is (not-any? :row/file rows))))
+
+      (testing "full descriptions come back in the order asked, every line intact"
+        (jj/run dir ["describe" "-r" "@" "-m" "wip: subject\n\nBody line one\nBody line two"])
+        (let [ids (:jj/ids (jj/commit-ids dir "@ | @-"))
+              res (jj/descriptions dir (vec (reverse ids)))]
+          (is (nil? (explain jj/Descriptions res)))
+          (is (= ["feat: remember me (WIP)\n" "wip: subject\n\nBody line one\nBody line two\n"]
+                 (:jj/descriptions res)))))
 
       (testing "file lines for expanded changes only"
         (let [{:log/keys [entries rows]} (jj/load-log dir {:base-template base :files "description(substring:\"validate\")"})

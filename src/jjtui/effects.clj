@@ -9,6 +9,7 @@
     [babashka.process :as p]
     [charm.program :as program]
     [clojure.string :as str]
+    [jjtui.config :as config]
     [jjtui.history :as history]
     [jjtui.jj :as jj]
     [jjtui.log :as log]
@@ -49,6 +50,14 @@
                              [:type [:= :msg/description-loaded]]
                              [:msg/change-id :string]
                              [:msg/result jj/Description]]]
+   [:msg/descriptions-loaded [:map
+                              [:type [:= :msg/descriptions-loaded]]
+                              [:msg/success {:doc "Of the effect, to report once copied"} :string]
+                              [:msg/result jj/Descriptions]]]
+   [:msg/copied [:map
+                 [:type [:= :msg/copied]]
+                 [:msg/success :string]
+                 [:msg/error {:doc "Why the clipboard command failed"} [:maybe :string]]]]
    [:msg/recent-repos-loaded [:map
                               [:type [:= :msg/recent-repos-loaded]]
                               [:msg/repos {:doc "Best first"} [:vector history/Suggestion]]
@@ -84,6 +93,14 @@
                 [:fx/purpose BookmarkPurpose]
                 [:fx/graph {:optional true :doc "Also read the graph of trunk()..these heads (a revset)"} :string]]]
    [:description [:map [:fx/type [:= :description]] [:fx/change-id :string]]]
+   [:descriptions [:map
+                   [:fx/type [:= :descriptions]]
+                   [:fx/commit-ids {:doc "Whose full descriptions to read, in this order"} [:vector :string]]
+                   [:fx/success {:doc "Message once they're copied"} :string]]]
+   [:copy [:map
+           [:fx/type [:= :copy]]
+           [:fx/text {:doc "Piped to :config/clipboard-command"} :string]
+           [:fx/success :string]]]
    [:recent-repos [:map [:fx/type [:= :recent-repos]] [:fx/exclude {:doc "Dirs to leave out"} [:set :string]]]]
    [:resolve-diff [:map [:fx/type [:= :resolve-diff]] [:fx/target st/DiffTarget]]]
    [:debounce [:map [:fx/type [:= :debounce]] [:fx/ms :int] [:fx/msg Msg]]]
@@ -129,6 +146,18 @@
       (str/blank? (:jj/id from)) {:jj/error "The selection starts at the root commit, which has no parent"}
       :else (assoc target :target/from-sha (:jj/id from) :target/to-sha (first (:jj/ids to))))))
 
+(defn- copy-to-clipboard
+  "Pipes `text` to the clipboard command `cmd`. Returns what went wrong, or
+   nil. The command's output is dropped unread: xclip and wl-copy keep serving
+   the clipboard from a background process that holds their pipes open."
+  [cmd text]
+  (try
+    (let [exit (:exit @(p/process (config/render-command cmd {}) {:in text :out :discard :err :discard}))]
+      (when-not (zero? exit)
+        (str "Clipboard command (:clipboard-command) exited with " exit)))
+    (catch Exception e
+      (str "Clipboard command (:clipboard-command) failed: " (ex-message e)))))
+
 (defn- effect->cmd [state effect]
   (let [dir (get-in state [:app/repo :repo/dir])
         log-template (get-in state [:app/config :config/log-template])]
@@ -158,6 +187,17 @@
       (program/cmd #(hash-map :type :msg/description-loaded
                       :msg/change-id (:fx/change-id effect)
                       :msg/result (jj/description dir (:fx/change-id effect))))
+
+      :descriptions
+      (program/cmd #(hash-map :type :msg/descriptions-loaded
+                      :msg/success (:fx/success effect)
+                      :msg/result (jj/descriptions dir (:fx/commit-ids effect))))
+
+      :copy
+      (program/cmd #(hash-map :type :msg/copied
+                      :msg/success (:fx/success effect)
+                      :msg/error (copy-to-clipboard (get-in state [:app/config :config/clipboard-command])
+                                   (:fx/text effect))))
 
       :resolve-diff
       (program/cmd #(hash-map :type :msg/diff-resolved

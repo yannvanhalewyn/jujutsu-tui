@@ -20,7 +20,7 @@ The clipboard is written by piping the value to a command: by default the first 
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** review
 **Topic:** copy-menu
 
 - [ ] `c` opens the copy menu on the change at the cursor; `esc`/`q` closes it with nothing copied

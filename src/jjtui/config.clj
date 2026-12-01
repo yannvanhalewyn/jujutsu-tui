@@ -43,6 +43,7 @@
    [:config/diff-tool {:doc "Initially active key of :config/diff-tools"} :keyword]
    [:config/diff-tools [:map-of :keyword Tool]]
    [:config/preview-command Command]
+   [:config/clipboard-command {:doc "Gets the text to copy on stdin; nil = none found"} [:maybe Command]]
    [:config/revset {:doc "nil = jj's revsets.log"} [:maybe :string]]
    [:config/log-template {:doc "nil = jj's templates.log"} [:maybe :string]]
    [:config/show-files? :boolean]
@@ -54,11 +55,13 @@
 
 (def defaults
   "The user config used for keys config.edn leaves out. `presets` add to
-   :diff-tools when their program is installed."
+   :diff-tools when their program is installed, and :clipboard-command
+   becomes the first installed of `clipboard-commands`."
   {:diff-tool :jj
    :diff-tools {:jj (into paged-jj ["diff" "-r" "$revset" "$files"])
                 :difftool ["git" "difftool" "--dir-diff" "$from-sha" "$to-sha" "--" "$files"]}
    :preview-command ["jj" "diff" "--no-pager" "--color=always" "-r" "$revset" "$files"]
+   :clipboard-command nil
    :revset nil
    :log-template nil
    :show-files false
@@ -89,6 +92,15 @@
                  :when (installed? program)]
              [k tool])))
 
+(def clipboard-commands
+  "Commands that put their stdin on the system clipboard, the preferred first."
+  [["pbcopy"] ["wl-copy"] ["xclip" "-selection" "clipboard"]])
+
+(defn detected-clipboard-command
+  "The first of `clipboard-commands` whose program `installed?` accepts."
+  [installed?]
+  (first (filter #(installed? (first %)) clipboard-commands)))
+
 (defn- on-path? [program]
   (some? (fs/which program)))
 
@@ -106,13 +118,15 @@
     b))
 
 (defn merge-config
-  "User config over the defaults plus the presets `installed?` finds (default:
-   programs on PATH). Nested maps merge, so adding one diff tool keeps the
-   built-in ones, and a user tool replaces a preset of the same key."
+  "User config over the defaults plus what `installed?` finds (default:
+   programs on PATH): the presets and the clipboard command. Nested maps
+   merge, so adding one diff tool keeps the built-in ones, and a user tool
+   replaces a preset of the same key."
   ([user] (merge-config user on-path?))
   ([user installed?]
-   (deep-merge (update defaults :diff-tools merge (detected-tools installed?))
-     (or user {}))))
+   (-> (deep-merge (update defaults :diff-tools merge (detected-tools installed?))
+         (or user {}))
+     (update :clipboard-command #(or % (detected-clipboard-command installed?))))))
 
 (defn- user->tool
   "A diff tool is a command template, or {:cmd template :wait? bool}."
@@ -128,6 +142,7 @@
   {:config/diff-tool (:diff-tool user)
    :config/diff-tools (update-vals (:diff-tools user) user->tool)
    :config/preview-command (:preview-command user)
+   :config/clipboard-command (:clipboard-command user)
    :config/revset (:revset user)
    :config/log-template (:log-template user)
    :config/show-files? (boolean (:show-files user))

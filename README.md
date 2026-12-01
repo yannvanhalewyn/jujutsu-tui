@@ -161,6 +161,7 @@ Press `?` for the full keymap.
 | `tab` `i` | file lists | `r` | rebase | `L` | set revset |
 | `\|` | diff pane | `S` | split | `u` `U` | undo / redo |
 | `enter` | open diff | `M` | resolve | `m` | mark |
+| `?` | help | `c` | copy id / sha / description… | `esc` | clear marks |
 
 All bindings, with filtering: [docs → Keybindings](https://yannvanhalewyn.github.io/jujutsu-tui/#keys).
 
@@ -178,6 +179,9 @@ Optional EDN at `~/.config/jjtui/config.edn` (or `$JJTUI_CONFIG`, or
 
  ;; strings run through sh -c, vectors are argv, $files expands to the selection
  :diff-tools {:bat {:cmd "jj diff --git -r $revset $files | bat -l diff" :wait? true}}
+
+ ;; gets the copied text (c) on stdin; default: pbcopy, wl-copy or xclip, whichever is installed
+ :clipboard-command "tmux load-buffer -w -"
 
  ;; what the diff pane renders
  :preview-command "jj diff --git --color=always -r $revset $files | delta --width $width"}

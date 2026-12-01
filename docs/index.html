@@ -298,7 +298,7 @@ bb seed &lt;recipe&gt; [dir] # build a throwaway demo repo, default /tmp/jjtui-&
         </div>
       </div>
       <div class="try">
-        <span><kbd>j</kbd>/<kbd>k</kbd> move</span><span><kbd>m</kbd>/<kbd>space</kbd> mark</span><span><kbd>c</kbd> clear</span>
+        <span><kbd>j</kbd>/<kbd>k</kbd> move</span><span><kbd>m</kbd>/<kbd>space</kbd> mark</span><span><kbd>c</kbd> copy</span>
         <span><kbd>tab</kbd> files</span><span><kbd>shift+tab</kbd>/<kbd>i</kbd> all files</span><span><kbd>|</kbd> diff pane</span>
         <span><kbd>r</kbd> rebase</span><span><kbd>D</kbd> diff a branch</span><span><kbd>enter</kbd> external diff</span><span><kbd>?</kbd> help</span>
         <span>· click outside the terminal to release the keyboard</span>
@@ -438,7 +438,7 @@ bb seed &lt;recipe&gt; [dir] # build a throwaway demo repo, default /tmp/jjtui-&
    ===================================================================== */
 const ROADMAP = [
   { title: 'Log view', area: 'log', status: 'done', notes: "jj's own colored graph log with your templates.log; cursor = highlighted change block." },
-  { title: 'Marks', area: 'log', status: 'done', notes: 'm / space toggle, c / esc clear; ● gutter; batch semantics for enter, n, a, r, s, S, p, P.' },
+  { title: 'Marks', area: 'log', status: 'done', notes: 'm / space toggle, esc clear; ● gutter; batch semantics for enter, n, a, r, s, S, p, P, c.' },
   { title: 'Inline file lists', area: 'log', status: 'done', notes: 'tab for the cursor change, shift+tab / i for all; file rows are selectable.' },
   { title: 'Split diff pane', area: 'diff', status: 'done', notes: '| toggles; follows the cursor; J/K scroll, ctrl+f/ctrl+b page, < / > resize (5% steps, 20–80%).' },
   { title: 'External diff tools + picker', area: 'diff', status: 'done', notes: 'enter opens the active tool (file row wins over marks); v picks among :diff-tools; {:cmd … :wait? true} map form; presets for difft, delta, diff-so-fancy, meld, kdiff3, code when on PATH.' },
@@ -467,7 +467,7 @@ const ROADMAP = [
   { title: 'Conflict navigation', area: 'operations', status: 'planned', notes: 'Jump between conflicted changes/files.' },
   { title: 'File history', area: 'history', status: 'planned', notes: 'Log filtered to the file under the cursor.' },
   { title: 'Open file at revision', area: 'diff', status: 'planned', notes: 'Open the selected file as of the cursor change in $EDITOR.' },
-  { title: 'Yank change id to clipboard', area: 'ui', status: 'planned', notes: 'Copy change / commit id of the cursor change.' },
+  { title: 'Copy menu', area: 'ui', status: 'done', notes: 'c: copy the change id (c short, C full), git commit sha (g / G), full description (d), bookmark (b) or, on a file row, the file path (f) of the cursor change, or of every marked change, to the system clipboard through :clipboard-command (pbcopy, wl-copy or xclip by default).' },
   { title: 'Configurable keymap', area: 'config', status: 'planned', notes: 'Remap keys from config.edn.' },
   { title: 'Per-repo config', area: 'config', status: 'planned', notes: 'Repo-local overrides merged over the user config.' },
   { title: 'Mouse support', area: 'ui', status: 'idea', notes: 'Click to move the cursor, scroll panes.' },
@@ -509,11 +509,11 @@ const KEYMAP = [
   ]},
   { id: 'marks', title: 'Marks', sub: 'selection for batch operations', rows: [
     { k: 'm / space', d: 'toggle mark on change, move down' },
-    { k: 'c', d: 'clear marks' },
     { k: 'esc', d: 'clear marks (when no mode or search is active)' },
   ], note: 'Batch semantics: with marks, `enter` (combined diff), `n` (merge: new change with all marks as parents), `a` (abandon all), `r` (rebase marks), `s` (squash marks into a picked target), `p`/`P` (push) and `F` (pull) operate on the marks; otherwise on the cursor change. Marks are cleared after mutating batch ops.' },
   { id: 'ops', title: 'Change operations', sub: 'mnemonic', cols: ['Key', 'Mnemonic', 'jj command'], rows: [
     { k: 'd', m: 'describe', d: 'popup editing the first line of X\'s description (the rest is kept): enter = `jj describe -r X -m …`, ctrl+e = `jj describe -r X --editor -m …` (jj\'s configured editor, e.g. $EDITOR), esc = cancel' },
+    { k: 'c', m: 'copy', d: 'menu copying a value of X to the system clipboard: c = change id (shortest, as shown in the log; so `cc` copies it), C = full change id, g = git commit sha (shortest unique, at least 8 characters), G = full sha, d = full description (every line), b = bookmark (several on X → picker, none → error), f = path of the file at the cursor (file rows only; the current path of a rename). With marks every marked change\'s value is copied, one per line in log order. The value is piped to `:clipboard-command`; esc/q closes without copying' },
     { k: 'n', m: 'new', d: '`jj new X` / `jj new M1 M2 …`' },
     { k: 'N', m: 'New…', d: 'menu: a = insert after (`-A`), b = insert before (`-B`), e = toggle `--no-edit`' },
     { k: 'e', m: 'edit', d: '`jj edit X`' },
@@ -577,6 +577,9 @@ const DEFAULT_CONFIG = [
   ' ;; examples:',
   ' ;; :preview-command "DFT_WIDTH=$width DFT_COLOR=always jj diff --no-pager --tool difft -r $revset $files"',
   ' ;; :preview-command "jj diff --no-pager --git -r $revset $files | delta --width=$width --side-by-side --paging=never"',
+  ' ;; gets the text the copy menu (c) copies on stdin. String = run with `sh -c`, vector = argv.',
+  ' ;; nil = the first installed of pbcopy, wl-copy, xclip -selection clipboard',
+  ' :clipboard-command nil',
   ' :revset nil          ; log revset, nil = jj\'s revsets.log',
   ' :log-template nil    ; nil = jj\'s templates.log',
   ' :show-files false    ; start with inline file lists expanded',
@@ -603,6 +606,7 @@ const CONFIG_KEYS = [
   [':diff-tool', ':jj', 'External diff tool used by enter / D. One of the keys in :diff-tools.'],
   [':diff-tools', '{:jj … :difftool …}', 'Named diff tools, plus presets for programs found on PATH. String = run with `sh -c`; vector = argv with `"$files"` expanding to zero or more args; map = `{:cmd … :wait? true}` to wait for a key afterwards. A key you define replaces the preset of that name.'],
   [':preview-command', '["jj" "diff" "--no-pager" "--color=always" "-r" "$revset" "$files"]', 'Command for the split diff pane (stdout is captured, ANSI colors kept).'],
+  [':clipboard-command', 'nil', 'Command the copy menu (`c`) pipes the copied text to. String = run with `sh -c`; vector = argv. nil = the first installed of `pbcopy`, `wl-copy`, `xclip -selection clipboard`; with none of them, copying reports an error naming this key.'],
   [':revset', 'nil', "Log revset; nil = jj's `revsets.log`."],
   [':log-template', 'nil', "nil = jj's `templates.log`."],
   [':show-files', 'false', 'Start with inline file lists expanded.'],
@@ -1115,7 +1119,17 @@ $('#mods').innerHTML = MODULES.map(([n, d]) => '<div class="mod"><h4>' + esc(n) 
       case 'm': case 'space':
         if (S.marks.has(S.cur.ci)) S.marks.delete(S.cur.ci); else S.marks.add(S.cur.ci);
         move(1); break;
-      case 'c': S.marks.clear(); msg('marks cleared'); break;
+      case 'c': {
+        const t = targets().map(i => CH[i]);
+        const copied = (vals, noun) => msg(vals.length ? 'copied ' + (vals.length === 1 ? noun + ' ' + vals[0] : vals.length + ' ' + noun + 's') + ' (not in this demo)' : 'no ' + noun + ' to copy');
+        openMenu('Copy from ' + (S.marks.size ? S.marks.size + ' marked' : c.id), () => [
+          ['c', 'change id', () => copied(t.map(x => x.id), 'change id')],
+          ['C', 'change id (full)', () => copied(t.map(x => x.id), 'change id')],
+          ['g', 'git commit sha', () => copied(t.map(x => x.sha), 'git sha')],
+          ['G', 'git commit sha (full)', () => copied(t.map(x => x.sha), 'git sha')],
+          ['d', 'description', () => copied(t.map(x => x.desc).filter(Boolean), 'description')],
+          ['b', 'bookmark', () => copied(t.flatMap(x => x.bm), 'bookmark')],
+        ]); break; }
       case 'esc': if (S.marks.size) { S.marks.clear(); msg('marks cleared'); } break;
       case 'd': S.mode = 'input'; S.input = { prompt: 'describe ' + c.id + ': ', value: c.desc,
         onSubmit: v => run('jj describe -r ' + c.id + ' -m ' + JSON.stringify(v.trim()) + ii(), { touched: [S.cur.ci], after: () => { c.desc = v.trim(); } }),

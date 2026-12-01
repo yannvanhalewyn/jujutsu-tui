@@ -35,6 +35,7 @@
 (def CommitIds [:or [:map [:jj/ids [:vector :string]]] Failure])
 (def CommitId [:or [:map [:jj/id :string]] Failure])
 (def Description [:or [:map [:jj/description :string]] Failure])
+(def Descriptions [:or [:map [:jj/descriptions [:vector :string]]] Failure])
 (def Graph [:or [:map [:jj/graph graph/Graph]] Failure])
 
 ;; ---------------------------------------------------------------------------
@@ -158,6 +159,16 @@
   (let [res (run dir ["log" "--no-graph" "-r" change-id "-T" "description"])]
     (if (ok? res)
       {:jj/description (:jj/out res)}
+      (error res))))
+
+(defn descriptions
+  "Full descriptions of the commits `commit-ids`, in their order."
+  [dir commit-ids]
+  (let [res (run dir ["log" "--no-graph" "-r" (str/join " | " commit-ids)
+                      "-T" "commit_id ++ \"\\x1f\" ++ description ++ \"\\x1e\""])]
+    (if (ok? res)
+      (let [by-id (into {} (map #(str/split % #"\u001f" 2)) (str/split (:jj/out res) #"\u001e"))]
+        {:jj/descriptions (mapv by-id commit-ids)})
       (error res))))
 
 (defn first-parent

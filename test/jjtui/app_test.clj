@@ -169,7 +169,11 @@
         (let [[_ fx] (press s "n")]
           (is (= ["new" "wwww" "bbbb"] (jj-args fx)))))
       (testing "esc clears"
-        (is (empty? (get-in (first (press s "escape")) [:app/repo :repo/marks])))))))
+        (is (empty? (get-in (first (press s "escape")) [:app/repo :repo/marks]))))
+      (testing "c opens the copy menu instead of clearing"
+        (let [[s] (press s "c")]
+          (is (= #{"wwww" "bbbb"} (get-in s [:app/repo :repo/marks])))
+          (is (= :copy (get-in s [:app/mode :mode/purpose]))))))))
 
 (deftest rebase-pick-test
   (let [[s] (press (loaded) "r")
@@ -747,3 +751,134 @@
   (is (nil? (st/fuzzy-score "lf" "feature/login")))
   (is (< (st/fuzzy-score "login" "feature/login") (st/fuzzy-score "fl" "feature/login"))
     "a substring beats scattered characters"))
+
+(def copy-log-output
+  "wwww is undescribed and has no bookmark, bbbb has two bookmarks and a
+   renamed file, aaaa one bookmark."
+  (str/join "\n"
+    [(str "@  " (marker {:id "wwwwzzzz" :commit "cw00ffff" :short-commit "cw00" :parents ["cb00ffff"] :wc? true}) "wwww")
+     (str "○  " (marker {:id "bbbbzzzz" :commit "cb00ffff" :short-commit "cb00" :parents ["ca00ffff"]
+                         :description "B" :bookmarks ["feat" "wip"]})
+          "bbbb")
+     (file-line "│  " "renamed" "new.md" "old.md")
+     (str "○  " (marker {:id "aaaazzzz" :commit "ca00ffff" :short-commit "ca00" :description "A" :bookmarks ["main"]}) "aaaa")]))
+
+(defn- copying
+  "The copy log loaded, cursor on wwww, with a clipboard command configured."
+  []
+  (assoc-in (loaded copy-log-output) [:app/config :config/clipboard-command] ["pbcopy"]))
+
+(defn- copied
+  "The text the effects put on the clipboard."
+  [effects]
+  (:fx/text (first (filter #(= :copy (:fx/type %)) effects))))
+
+(defn- copy-success [effects]
+  (:fx/success (first (filter #(= :copy (:fx/type %)) effects))))
+
+(defn- descriptions-loaded
+  "Answers the :descriptions effect `fx` with `descriptions`."
+  [state fx descriptions]
+  (step state {:type :msg/descriptions-loaded
+               :msg/success (:fx/success fx)
+               :msg/result {:jj/descriptions descriptions}}))
+
+(deftest copy-menu-test
+  (let [s (copying)]
+    (testing "c opens the menu on the cursor's change; esc and q close it with nothing copied"
+      (let [[s' fx] (press s "c")]
+        (is (= :menu (get-in s' [:app/mode :mode/type])))
+        (is (str/includes? (get-in s' [:app/mode :mode/title]) "wwww"))
+        (is (empty? fx)))
+      (doseq [k ["escape" "q"]]
+        (let [[s' fx] (press s "c" k)]
+          (is (nil? (:app/mode s')))
+          (is (empty? fx)))))
+    (testing "lowercase copies the short id, uppercase the full one"
+      (is (= "wwww" (copied (second (press s "c" "c")))))
+      (is (= "wwwwzzzz" (copied (second (press s "c" "C")))))
+      (is (= "cw00" (copied (second (press s "c" "g")))))
+      (is (= "cw00ffff" (copied (second (press s "c" "G"))))))
+    (testing "the status bar confirms what was copied once the clipboard has it"
+      (let [[s' [fx]] (press s "c" "c")
+            [s'] (step s' {:type :msg/copied :msg/success (:fx/success fx) :msg/error nil})]
+        (is (nil? (:app/mode s')))
+        (is (= {:message/text "Copied change id wwww" :message/level :info} (:app/message s')))))
+    (testing "a failing clipboard command is reported"
+      (let [[s' [fx]] (press s "c" "c")
+            [s'] (step s' {:type :msg/copied :msg/success (:fx/success fx) :msg/error "Clipboard command exited with 1"})]
+        (is (= {:message/text "Clipboard command exited with 1" :message/level :error} (:app/message s')))))
+    (testing "without a clipboard command nothing is copied and the error names the config key"
+      (let [[s' fx] (press (loaded copy-log-output) "c" "c")]
+        (is (empty? fx))
+        (is (= :error (get-in s' [:app/message :message/level])))
+        (is (str/includes? (get-in s' [:app/message :message/text]) ":clipboard-command"))))))
+
+(deftest copy-description-test
+  (let [s (copying)]
+    (testing "d asks jj for the full description and copies every line of it"
+      (let [[s [fx]] (press s "j" "c" "d")]
+        (is (= :descriptions (:fx/type fx)))
+        (is (= ["cb00ffff"] (:fx/commit-ids fx)))
+        (let [[_ fx] (descriptions-loaded s fx ["B\n\nFirst body line\nSecond body line\n"])]
+          (is (= "B\n\nFirst body line\nSecond body line" (copied fx)))
+          (is (= "Copied description of bbbb" (copy-success fx))))))
+    (testing "an undescribed change copies nothing and says so"
+      (let [[s' fx] (press s "c" "d")]
+        (is (empty? fx))
+        (is (= {:message/text "wwww has no description" :message/level :error} (:app/message s')))))))
+
+(deftest copy-bookmark-test
+  (let [s (copying)]
+    (testing "the only bookmark is copied right away"
+      (let [[_ fx] (press s "j" "j" "j" "c" "b")]
+        (is (= "main" (copied fx)))
+        (is (= "Copied bookmark main" (copy-success fx)))))
+    (testing "several bookmarks open a picker"
+      (let [[s' fx] (press s "j" "c" "b")]
+        (is (empty? fx))
+        (is (= :picker (get-in s' [:app/mode :mode/type])))
+        (is (= ["feat" "wip"] (map :item/value (get-in s' [:app/mode :mode/items]))))
+        (is (= "wip" (copied (second (press s' "down" "enter")))))))
+    (testing "no bookmark is an error"
+      (let [[s' fx] (press s "c" "b")]
+        (is (empty? fx))
+        (is (= {:message/text "No bookmarks on wwww" :message/level :error} (:app/message s')))))))
+
+(deftest copy-file-test
+  (let [s (copying)
+        option-keys #(set (map :option/key (get-in % [:app/mode :mode/options])))]
+    (testing "on a file row f copies the file's current path"
+      (let [[s'] (press s "j" "j" "c")]
+        (is (contains? (option-keys s') "f"))
+        (is (= "new.md" (copied (second (press s' "f")))))))
+    (testing "off a file row f isn't offered"
+      (let [[s'] (press s "j" "c")
+            [s'' fx] (press s' "f")]
+        (is (not (contains? (option-keys s') "f")))
+        (is (empty? fx))
+        (is (= :menu (get-in s'' [:app/mode :mode/type])))))))
+
+(deftest copy-marks-test
+  ;; aaaa is marked before bbbb, the reverse of their log order
+  (let [[s] (press (copying) "G" "m" "k" "m")]
+    (is (= #{"aaaazzzz" "bbbbzzzz"} (get-in s [:app/repo :repo/marks])))
+    (testing "every option copies the value of each marked change, one per line in log order"
+      (let [[_ fx] (press s "c" "c")]
+        (is (= "bbbb\naaaa" (copied fx)))
+        (is (= "Copied 2 change ids" (copy-success fx))))
+      (is (= "bbbbzzzz\naaaazzzz" (copied (second (press s "c" "C")))))
+      (is (= "cb00\nca00" (copied (second (press s "c" "g")))))
+      (is (= "cb00ffff\nca00ffff" (copied (second (press s "c" "G"))))))
+    (testing "descriptions"
+      (let [[s [fx]] (press s "c" "d")
+            [_ fx'] (descriptions-loaded s fx ["B\n\nBody of B\n" "A\n"])]
+        (is (= ["cb00ffff" "ca00ffff"] (:fx/commit-ids fx)))
+        (is (= "B\n\nBody of B\nA" (copied fx')))
+        (is (= "Copied descriptions of 2 changes" (copy-success fx')))))
+    (testing "bookmarks: all of them, without a picker"
+      (let [[_ fx] (press s "c" "b")]
+        (is (= "feat\nwip\nmain" (copied fx)))
+        (is (= "Copied 3 bookmarks" (copy-success fx)))))
+    (testing "copying keeps the marks"
+      (is (= #{"aaaazzzz" "bbbbzzzz"} (get-in (first (press s "c" "c")) [:app/repo :repo/marks]))))))

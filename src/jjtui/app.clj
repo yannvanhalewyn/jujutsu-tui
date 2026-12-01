@@ -588,6 +588,95 @@
       (error state (str "No change matches " (pr-str (str/trim (str query)))))
       (goto-entry state (next-match matches (or (:change/index (cursor-entry state)) 0) dir false)))))
 
+;; ---------------------------------------------------------------------------
+;; Copy
+
+(def ^:private copy-options
+  [{:option/key "c" :option/label "change id"}
+   {:option/key "C" :option/label "change id (full)"}
+   {:option/key "g" :option/label "git commit sha"}
+   {:option/key "G" :option/label "git commit sha (full)"}
+   {:option/key "d" :option/label "description"}
+   {:option/key "b" :option/label "bookmark"}])
+
+(defn- open-copy-menu
+  "The copy menu for the targets. The file path is offered on a file row only."
+  [state entry]
+  (let [marked (count (marked-entries state))
+        file (get-in (cursor-row state) [:row/file :file/path])]
+    (open-menu state :copy
+      (str "Copy from " (if (pos? marked)
+                          (str marked " marked change" (when (> marked 1) "s"))
+                          (:change/short-id entry)))
+      (cond-> copy-options
+        file (conj {:option/key "f" :option/label (str "file path  " file)}))
+      :mode/entry entry)))
+
+(defn- copy-text
+  "Puts `text` on the clipboard; `success` is the message once it's there."
+  [state text success]
+  [state [{:fx/type :copy :fx/text text :fx/success success}]])
+
+(defn- copy-values
+  "Copies `values`, one per line; `noun` names one of them."
+  [state values noun]
+  (copy-text state (str/join "\n" values)
+    (if (= 1 (count values))
+      (str "Copied " noun " " (first values))
+      (str "Copied " (count values) " " noun "s"))))
+
+(defn- copy-descriptions
+  "Asks jj for the full descriptions of the described changes among `ts`:
+   the log holds them without their newlines."
+  [state ts]
+  (let [described (filterv described? ts)
+        n (count described)]
+    (if (zero? n)
+      [(error state (if (= 1 (count ts))
+                      (str (:change/short-id (first ts)) " has no description")
+                      "None of the marked changes has a description"))
+       []]
+      [(info state "Loading description…")
+       [{:fx/type :descriptions
+         :fx/commit-ids (mapv :change/commit-id described)
+         :fx/success (if (= 1 n)
+                       (str "Copied description of " (:change/short-id (first described)))
+                       (str "Copied descriptions of " n " changes"))}]])))
+
+(defn- copy-bookmarks
+  "Copies the bookmarks of every marked change, else the cursor change's
+   bookmark, asking which when it has several."
+  [state ts]
+  (let [bms (target-bookmarks state)]
+    (cond
+      (empty? bms) [(error state (str "No bookmarks on " (describe-entries ts))) []]
+      (and (> (count bms) 1) (empty? (marked-entries state)))
+      [(open-picker state :copy-bookmark "Copy bookmark" (mapv (fn [b] {:item/label b :item/value b}) bms)) []]
+      :else (copy-values state bms "bookmark"))))
+
+(defn- copy-choice
+  "Copies what the copy menu's key `k` stands for, of the targets."
+  [state k]
+  (let [ts (targets state)]
+    (if-not (get-in state [:app/config :config/clipboard-command])
+      [(error state "No clipboard command found: install pbcopy, wl-copy or xclip, or set :clipboard-command in the config") []]
+      (case k
+        "c" (copy-values state (map :change/short-id ts) "change id")
+        "C" (copy-values state (map :change/id ts) "change id")
+        "g" (copy-values state (map :change/short-commit-id ts) "git sha")
+        "G" (copy-values state (map :change/commit-id ts) "git sha")
+        "d" (copy-descriptions state ts)
+        "b" (copy-bookmarks state ts)
+        "f" (copy-values state [(get-in (cursor-row state) [:row/file :file/path])] "path")))))
+
+(defn- descriptions-loaded
+  "Copies the descriptions the copy menu asked for, without the newline each
+   ends in."
+  [state {:msg/keys [success result]}]
+  (if-let [err (:jj/error result)]
+    [(error state err) []]
+    (copy-text state (str/join "\n" (map str/trimr (:jj/descriptions result))) success)))
+
 (defn perform
   "Runs a normal-mode action."
   [state action]
@@ -673,6 +762,7 @@
                       {:option/key "e" :option/label "--no-edit" :option/toggle :no-edit}]
                      :mode/entry entry)
                    []]))
+    :copy-menu (with-entry state #(vector (open-copy-menu state %) []))
     :edit (with-entry state #(run-jj state (ignore-immutable state ["edit" (:change/id %)])
                                {:label "Editing" :success (str "Editing " (:change/short-id %))}))
     :abandon (let [ts (targets state)]
@@ -749,6 +839,7 @@
                              :always (conj (if after? "-A" "-B") (:change/id entry))))
              {:label "Creating change"
               :success (str "Created new change " (if after? "after " "before ") (:change/short-id entry))})
+      :copy (copy-choice state (:option/key option))
       :bookmark
       (let [op (if (= "d" (:option/key option)) :delete :rename)
             bms (:change/bookmarks entry)]
@@ -774,6 +865,7 @@
                     []]
       :branch-base (open-diff state (branch-target value source))
       :bookmark-op (bookmark-chosen state op value)
+      :copy-bookmark (copy-values state [value] "bookmark")
       :repo (open-repo state :open value)
       :push (run-jj state ["git" "push" "-b" value] {:label "Pushing"})
       :pull
@@ -1192,6 +1284,8 @@
           :msg/bookmarks-loaded (bookmarks-loaded state msg)
           :msg/recent-repos-loaded (recent-repos-loaded state msg)
           :msg/description-loaded (description-loaded state msg)
+          :msg/descriptions-loaded (descriptions-loaded state msg)
+          :msg/copied [(if-let [err (:msg/error msg)] (error state err) (info state (:msg/success msg))) []]
           :msg/repo-opened (repo-opened state msg)
           :msg/diff-resolved (let [result (:msg/result msg)]
                                (if-let [err (:jj/error result)]

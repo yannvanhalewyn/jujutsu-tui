@@ -81,7 +81,7 @@
            [:mode/help? {:optional true :doc "Of a rebase: its widget shows the rebase docs"} :boolean]]]
    [:picker [:map
              [:mode/type [:= :picker]]
-             [:mode/purpose [:enum :diff-tool :branch-diff :branch-base :bookmark-op :bookmark-set :push :pull :repo]]
+             [:mode/purpose [:enum :diff-tool :branch-diff :branch-base :bookmark-op :bookmark-set :copy-bookmark :push :pull :repo]]
              [:mode/title :string]
              [:mode/items [:vector PickerItem]]
              [:mode/selected :int]
@@ -93,7 +93,7 @@
              [:mode/back {:optional true :doc "The repo chooser the picker filters, returned to on escape"} NoRepo]]]
    [:menu [:map
            [:mode/type [:= :menu]]
-           [:mode/purpose [:enum :new :bookmark]]
+           [:mode/purpose [:enum :new :bookmark :copy]]
            [:mode/title :string]
            [:mode/options [:vector MenuOption]]
            [:mode/flags [:set :keyword]]

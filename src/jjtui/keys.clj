@@ -45,9 +45,10 @@
      [["v"] :diff/pick-tool "Pick diff tool"]]]
    ["Marks"
     [[["m" "space"] :mark/toggle "Toggle mark"]
-     [["c" "escape"] :mark/clear "Clear marks"]]]
+     [["escape"] :mark/clear "Clear marks"]]]
    ["Changes"
     [[["d"] :describe "Describe"]
+     [["c"] :copy-menu "Copy… (id, sha, description…)"]
      [["n"] :new "New change (merge if marked)"]
      [["N"] :new-menu "New… (after / before)"]
      [["e"] :edit "Edit change"]
@@ -85,7 +86,7 @@
   "[key label] pairs the status bar shows per context, the most useful first:
    those that don't fit are dropped from the end, except the last."
   {:normal [["j/k" "move"] ["enter" "diff"] ["d" "describe"] ["n" "new"] ["e" "edit"] ["s" "squash"]
-            ["r" "rebase"] ["m" "mark"] ["/" "search"] ["tab" "files"] ["?" "help"]]
+            ["r" "rebase"] ["m" "mark"] ["c" "copy"] ["/" "search"] ["tab" "files"] ["?" "help"]]
    :searched [["n/N" "next/prev match"] ["esc" "clear search"] ["?" "help"]]
    :rebase [["enter/o" "onto"] ["a" "after"] ["b" "before"] ["r" "source"] ["s" "mode"]
             ["d" "destination"] ["p" "parents"] ["esc" "cancel"] ["?" "help"]]
