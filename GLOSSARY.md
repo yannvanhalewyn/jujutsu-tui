@@ -29,3 +29,17 @@ _Avoid_: target, onto
 **Mark**:
 A change flagged in the log for a batch operation; marks become the sources when a rebase starts.
 _Avoid_: selection
+
+### Ignoring
+
+**Ignore**:
+To add a path to an ignore file and stop tracking it from a change onward: the path leaves that change and every descendant, and stays on disk.
+_Avoid_: untrack (that is the jj command), exclude
+
+**Shared ignore**:
+An ignore whose entry is recorded in the repo's `.gitignore`, as part of the change it starts from.
+_Avoid_: public ignore, committed ignore
+
+**Private ignore**:
+An ignore whose entry lives outside history, so only this clone sees it.
+_Avoid_: local ignore, exclude
