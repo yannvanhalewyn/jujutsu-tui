@@ -882,3 +882,156 @@
         (is (= "Copied 3 bookmarks" (copy-success fx)))))
     (testing "copying keeps the marks"
       (is (= #{"aaaazzzz" "bbbbzzzz"} (get-in (first (press s "c" "c")) [:app/repo :repo/marks]))))))
+
+(defn- ignore-files-loaded
+  "Answers the :ignore-files effect `fx` with `files`."
+  [state fx files]
+  (step state {:type :msg/ignore-files-loaded
+               :msg/change-id (:fx/change-id fx)
+               :msg/private? (:fx/private? fx)
+               :msg/result {:ignore/files files}}))
+
+(defn- ignore-picker
+  "The ignore picker `k` (i or I) opens on bbbb, offering `files`."
+  [k files]
+  (let [[s [fx]] (press (loaded) "j" k)]
+    (first (ignore-files-loaded s fx files))))
+
+(def ^:private down (msg/key-press :down))
+
+(deftest ignore-picker-test
+  (testing "i asks for the files of the cursor's change, whatever is marked"
+    (let [[s fx] (press (loaded) "m" "i")]
+      (is (= "bbbb" (cursor-id s)) "marking wwww stepped to bbbb")
+      (is (= [{:fx/type :ignore-files :fx/change-id "bbbb" :fx/private? false}] fx))))
+  (testing "i no longer shows the files of every change"
+    (is (not (:app/show-files? (first (press (loaded) "i"))))))
+  (testing "from a change row: its files in order, each followed by the directories it sits in"
+    (let [s (ignore-picker "i" ["src/app/b.clj" "src/app/c.clj" "README.md" "build/x.o"])
+          items (st/picker-matches (:app/mode s))]
+      (is (= "Ignore in .gitignore" (get-in s [:app/mode :mode/title])))
+      (is (= [["src/app/b.clj" nil] ["src/app/" "(2 files)"] ["src/" "(2 files)"] ["src/app/c.clj" nil]
+              ["README.md" nil] ["build/x.o" nil] ["build/" "(1 file)"]]
+             (map (juxt :item/label :item/detail) items)))))
+  (testing "from a file row: that file and its directories come first"
+    (let [[s [fx]] (press (loaded) "j" "j" "i")
+          _ (is (= "b.clj" (get-in s [:app/repo :repo/cursor :file/path])))
+          [s] (ignore-files-loaded s fx ["lib/a.clj" "b.clj"])]
+      (is (= "bbbb" (:fx/change-id fx)) "the change owning the file row")
+      (is (= ["b.clj" "lib/a.clj" "lib/"] (map :item/label (st/picker-matches (:app/mode s)))))))
+  (testing "I is the private ignore"
+    (let [[s [fx]] (press (loaded) "j" "I")
+          [s] (ignore-files-loaded s fx ["b.clj"])]
+      (is (:fx/private? fx))
+      (is (= "Ignore privately" (get-in s [:app/mode :mode/title])))))
+  (testing "a change without files has nothing to ignore"
+    (let [s (ignore-picker "i" [])]
+      (is (nil? (:app/mode s)))
+      (is (= "No files in bbbb" (get-in s [:app/message :message/text])))))
+  (testing "jj's error is shown, such as a repo without a git backend refusing I"
+    (let [[s [fx]] (press (loaded) "j" "I")
+          [s] (step s {:type :msg/ignore-files-loaded :msg/change-id (:fx/change-id fx) :msg/private? true
+                       :msg/result {:jj/error "Private ignore needs a git-backed repo"}})]
+      (is (nil? (:app/mode s)))
+      (is (= {:message/text "Private ignore needs a git-backed repo" :message/level :error} (:app/message s)))))
+  (testing "esc cancels"
+    (let [[s fx] (press (ignore-picker "i" ["b.clj"]) "escape")]
+      (is (nil? (:app/mode s)))
+      (is (empty? fx)))))
+
+(def ^:private build-request
+  {:ignore/change-id "bbbb" :ignore/path "build" :ignore/dir? true :ignore/private? false})
+
+(defn- impact-loaded [state fx impact]
+  (step state {:type :msg/ignore-impact-loaded :msg/request (:fx/request fx) :msg/result impact}))
+
+(defn- picked-build
+  "[state fx] after picking build/ in the ignore picker `k` opens on bbbb."
+  [k]
+  (press (ignore-picker k ["build/x.o" "build/y.o" "b.clj"]) down "enter"))
+
+(deftest ignore-confirmation-test
+  (let [[s [fx]] (picked-build "i")]
+    (testing "picking a path first asks what the ignore would rewrite"
+      (is (nil? (:app/mode s)))
+      (is (= {:fx/type :ignore-impact :fx/request build-request} fx)))
+    (testing "only the change and the working copy lose files: it runs straight away"
+      (let [[s fx] (impact-loaded s fx {:impact/later 0 :impact/tracked 2 :impact/unchanged 0})]
+        (is (nil? (:app/mode s)))
+        (is (= "Ignoring" (:app/busy s)))
+        (is (= [{:fx/type :ignore :fx/request build-request :fx/ignore-immutable? false}] fx))))
+    (testing "more gets rewritten: it says what and asks first"
+      (let [[s fx'] (impact-loaded s fx {:impact/later 3 :impact/tracked 14 :impact/unchanged 12})]
+        (is (empty? fx'))
+        (is (= :confirm (get-in s [:app/mode :mode/type])))
+        (is (= ["Ignore build/ from bbbb?"
+                "  Also removes build/ from 3 later changes"
+                "  Stops tracking 14 files under build/"]
+               (get-in s [:app/mode :mode/prompt])))
+        (is (empty? (second (press s "n"))) "n cancels")
+        (is (= [{:fx/type :ignore :fx/request build-request :fx/ignore-immutable? false}]
+               (second (press s "y"))))))
+    (testing "each reason is only mentioned when it applies"
+      (is (= ["Ignore build/ from bbbb?" "  Also removes build/ from 1 later change"]
+             (get-in (first (impact-loaded s fx {:impact/later 1 :impact/tracked 2 :impact/unchanged 0}))
+               [:app/mode :mode/prompt]))))
+    (testing "jj failing to tell leaves nothing running"
+      (let [[s fx] (impact-loaded s fx {:jj/error "boom"})]
+        (is (empty? fx))
+        (is (= "boom" (get-in s [:app/message :message/text]))))))
+  (testing "a private ignore of a file, with ! on"
+    (let [[s [fx]] (press (ignore-picker "I" ["notes/todo.md"]) "enter")
+          request {:ignore/change-id "bbbb" :ignore/path "notes/todo.md" :ignore/dir? false :ignore/private? true}
+          _ (is (= {:fx/type :ignore-impact :fx/request request} fx))
+          [s] (press s "!")
+          [_ fx] (impact-loaded s fx {:impact/later 0 :impact/tracked 1 :impact/unchanged 0})]
+      (is (= [{:fx/type :ignore :fx/request request :fx/ignore-immutable? true}] fx)))))
+
+(defn- ignored
+  "[state fx] once the ignore of build/ from bbbb came back with `result`."
+  [result]
+  (let [[s [fx]] (picked-build "i")
+        [s [fx]] (impact-loaded s fx {:impact/later 0 :impact/tracked 2 :impact/unchanged 0})]
+    (step s {:type :msg/ignored :msg/request (:fx/request fx) :msg/result result})))
+
+(def ^:private done
+  {:ignore/base-op-id "op0" :ignore/op-id "op1" :ignore/entry "/build/" :ignore/wrote? true})
+
+(defn- undone [reverted? out]
+  {:type :msg/ignore-undone
+   :msg/ignore done
+   :msg/result {:jj/exit 0 :jj/out out :jj/err "" :ignore/reverted? reverted?}})
+
+(deftest ignore-result-test
+  (testing "the log reloads and the status says what was ignored from where"
+    (let [[s fx] (ignored done)]
+      (is (nil? (:app/busy s)))
+      (is (= {:message/text "Ignored /build/ from bbbb" :message/level :info} (:app/message s)))
+      (is (= [:load-log] (map :fx/type fx)))))
+  (testing "the entry already existed"
+    (is (= "Stopped tracking build/ from bbbb"
+           (get-in (first (ignored (assoc done :ignore/wrote? false))) [:app/message :message/text]))))
+  (testing "a failed ignore shows jj's error"
+    (let [[s] (ignored {:jj/error "Commit 123 is immutable"})]
+      (is (nil? (:app/busy s)))
+      (is (= {:message/text "Commit 123 is immutable" :message/level :error} (:app/message s))))))
+
+(deftest ignore-undo-test
+  (testing "without an ignore, u is jj undo"
+    (is (= ["undo"] (jj-args (second (press (loaded) "u"))))))
+  (testing "u after an ignore reverts the whole ignore"
+    (let [[s fx] (press (first (ignored done)) "u")]
+      (is (= [{:fx/type :undo-ignore :fx/ignore done}] fx))
+      (is (= "Undoing" (:app/busy s)))
+      (let [[s fx] (step s (undone true ""))]
+        (is (nil? (:app/busy s)))
+        (is (= "Undid ignore of /build/" (get-in s [:app/message :message/text])))
+        (is (= [:load-log] (map :fx/type fx)))
+        (testing "and only that once"
+          (is (= ["undo"] (jj-args (second (press s "u")))))))
+      (testing "when the repo had moved on, it reports what jj undid instead"
+        (let [[s] (step s (undone false "Undid operation: abc describe commit\n"))]
+          (is (= "Undid operation: abc describe commit" (get-in s [:app/message :message/text])))
+          (is (= ["undo"] (jj-args (second (press s "u")))))))))
+  (testing "a failed ignore leaves nothing for u to revert"
+    (is (= ["undo"] (jj-args (second (press (first (ignored {:jj/error "boom"})) "u")))))))

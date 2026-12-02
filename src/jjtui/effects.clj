@@ -11,6 +11,7 @@
     [clojure.string :as str]
     [jjtui.config :as config]
     [jjtui.history :as history]
+    [jjtui.ignore :as ignore]
     [jjtui.jj :as jj]
     [jjtui.log :as log]
     [jjtui.repo :as repo]
@@ -74,7 +75,24 @@
    [:msg/preview-loaded [:map
                          [:type [:= :msg/preview-loaded]]
                          [:msg/key st/PreviewKey]
-                         [:msg/lines [:vector :string]]]]])
+                         [:msg/lines [:vector :string]]]]
+   [:msg/ignore-files-loaded [:map
+                              [:type [:= :msg/ignore-files-loaded]]
+                              [:msg/change-id :string]
+                              [:msg/private? :boolean]
+                              [:msg/result ignore/Files]]]
+   [:msg/ignore-impact-loaded [:map
+                               [:type [:= :msg/ignore-impact-loaded]]
+                               [:msg/request ignore/Request]
+                               [:msg/result ignore/Impact]]]
+   [:msg/ignored [:map
+                  [:type [:= :msg/ignored]]
+                  [:msg/request ignore/Request]
+                  [:msg/result [:or ignore/Done jj/Failure]]]]
+   [:msg/ignore-undone [:map
+                        [:type [:= :msg/ignore-undone]]
+                        [:msg/ignore ignore/Done]
+                        [:msg/result ignore/Undone]]]])
 
 (def Effect
   [:multi {:dispatch :fx/type}
@@ -106,7 +124,12 @@
    [:debounce [:map [:fx/type [:= :debounce]] [:fx/ms :int] [:fx/msg Msg]]]
    [:preview [:map [:fx/type [:= :preview]] [:fx/key st/PreviewKey]]]
    [:open-repo [:map [:fx/type [:= :open-repo]] [:fx/dir :string]]]
-   [:init-repo {:doc "jj git init, then open"} [:map [:fx/type [:= :init-repo]] [:fx/dir :string] [:fx/colocate? {:doc "Reuse the git repo at dir"} :boolean]]]])
+   [:init-repo {:doc "jj git init, then open"} [:map [:fx/type [:= :init-repo]] [:fx/dir :string] [:fx/colocate? {:doc "Reuse the git repo at dir"} :boolean]]]
+   [:ignore-files {:doc "Reads the files to pick the ignored path from"}
+    [:map [:fx/type [:= :ignore-files]] [:fx/change-id :string] [:fx/private? :boolean]]]
+   [:ignore-impact {:doc "Reads what the ignore would rewrite"} [:map [:fx/type [:= :ignore-impact]] [:fx/request ignore/Request]]]
+   [:ignore [:map [:fx/type [:= :ignore]] [:fx/request ignore/Request] [:fx/ignore-immutable? :boolean]]]
+   [:undo-ignore [:map [:fx/type [:= :undo-ignore]] [:fx/ignore ignore/Done]]]])
 
 ;; ---------------------------------------------------------------------------
 ;; Running effects
@@ -226,7 +249,28 @@
 
       :init-repo
       (program/cmd #(hash-map :type :msg/repo-opened
-                      :msg/result (repo/init (:fx/dir effect) (:fx/colocate? effect) log-template))))))
+                      :msg/result (repo/init (:fx/dir effect) (:fx/colocate? effect) log-template)))
+
+      :ignore-files
+      (program/cmd #(hash-map :type :msg/ignore-files-loaded
+                      :msg/change-id (:fx/change-id effect)
+                      :msg/private? (:fx/private? effect)
+                      :msg/result (ignore/files dir (:fx/change-id effect) (:fx/private? effect))))
+
+      :ignore-impact
+      (program/cmd #(hash-map :type :msg/ignore-impact-loaded
+                      :msg/request (:fx/request effect)
+                      :msg/result (ignore/impact dir (:fx/request effect))))
+
+      :ignore
+      (program/cmd #(hash-map :type :msg/ignored
+                      :msg/request (:fx/request effect)
+                      :msg/result (ignore/ignore! dir (:fx/request effect) (:fx/ignore-immutable? effect))))
+
+      :undo-ignore
+      (program/cmd #(hash-map :type :msg/ignore-undone
+                      :msg/ignore (:fx/ignore effect)
+                      :msg/result (ignore/undo! dir (:fx/ignore effect)))))))
 
 (defn ->cmd
   "One charm command for a list of effects. Quitting wins over everything

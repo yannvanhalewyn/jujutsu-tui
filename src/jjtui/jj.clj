@@ -58,7 +58,7 @@
      (catch Exception e
        {:jj/exit -1 :jj/out "" :jj/err (ex-message e)}))))
 
-(defn- ok? [res] (zero? (:jj/exit res)))
+(defn ok? [res] (zero? (:jj/exit res)))
 
 (defn error-text
   "The useful part of a failed command's stderr."

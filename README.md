@@ -124,6 +124,9 @@ change, or for just the file under the cursor when its file list is expanded.
   recently you visited them.
 - `b` / `B` set, rename and delete bookmarks; `p` / `P` push, `f` / `F` fetch and pull.
 - `L` changes the log revset on the fly; `!` toggles `--ignore-immutable`.
+- `i` ignores a file or directory of the change under the cursor: it goes into
+  `.gitignore` as part of that change, leaves the change and its descendants,
+  and stays on disk. `I` does the same privately, through `info/exclude`.
 - `u` / `U` undo and redo through the operation log.
 - Outside a jj repo, jjtui offers to set jj up there, or to open one of the jj
   repos under the current directory or another recently visited one. Start
@@ -158,10 +161,11 @@ Press `?` for the full keymap.
 | `g` `G` | first / last | `n` `N` | new / new after, before | `p` `P` | push |
 | `@` | working copy | `e` | edit | `f` `F` | fetch / pull |
 | `/` | search | `s` | squash | `w` | switch repo |
-| `tab` `i` | file lists | `r` | rebase | `L` | set revset |
+| `tab` | file lists | `r` | rebase | `L` | set revset |
 | `\|` | diff pane | `S` | split | `u` `U` | undo / redo |
 | `enter` | open diff | `M` | resolve | `m` | mark |
 | `?` | help | `c` | copy id / sha / description… | `esc` | clear marks |
+| | | `i` `I` | ignore a path / privately | | |
 
 All bindings, with filtering: [docs → Keybindings](https://yannvanhalewyn.github.io/jujutsu-tui/#keys).
 

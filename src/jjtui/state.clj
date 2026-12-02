@@ -12,6 +12,7 @@
     [clojure.string :as str]
     [jjtui.config :as config]
     [jjtui.graph :as graph]
+    [jjtui.ignore :as ignore]
     [jjtui.jj :as jj]
     [jjtui.log :as log]))
 
@@ -81,7 +82,7 @@
            [:mode/help? {:optional true :doc "Of a rebase: its widget shows the rebase docs"} :boolean]]]
    [:picker [:map
              [:mode/type [:= :picker]]
-             [:mode/purpose [:enum :diff-tool :branch-diff :branch-base :bookmark-op :bookmark-set :copy-bookmark :push :pull :repo]]
+             [:mode/purpose [:enum :diff-tool :branch-diff :branch-base :bookmark-op :bookmark-set :copy-bookmark :push :pull :repo :ignore]]
              [:mode/title :string]
              [:mode/items [:vector PickerItem]]
              [:mode/selected :int]
@@ -90,6 +91,8 @@
              [:mode/source {:optional true :doc "The bookmark or commit being diffed, while picking its base"} :string]
              [:mode/bookmarks {:optional true :doc "Of the branch diff, offered again as its bases"} [:vector jj/Bookmark]]
              [:mode/graph {:optional true :doc "Of the branch diff, to suggest the parent bookmarks as bases"} graph/Graph]
+             [:mode/ignore {:optional true :doc "Of the ignore picker: what its items lack to be an ignore/Request"}
+              [:map [:ignore/change-id :string] [:ignore/private? :boolean]]]
              [:mode/back {:optional true :doc "The repo chooser the picker filters, returned to on escape"} NoRepo]]]
    [:menu [:map
            [:mode/type [:= :menu]]
@@ -103,7 +106,8 @@
               [:mode/prompt [:vector :string]]
               [:mode/on-yes [:or
                              [:tuple [:= :abandon] [:vector :string]]
-                             [:tuple [:= :bookmark-delete] :string]]]]]
+                             [:tuple [:= :bookmark-delete] :string]
+                             [:tuple [:= :ignore] ignore/Request]]]]]
    [:input [:map
             [:mode/type [:= :input]]
             [:mode/purpose [:enum :revset :rename]]
@@ -175,7 +179,8 @@
    [:repo/search {:doc "Query of the active search: highlighted, n/N step through it"} [:maybe :string]]
    [:repo/preview [:maybe Preview]]
    [:repo/preview-cache [:map-of PreviewKey [:vector :string]]]
-   [:repo/ignore-immutable? {:doc "Per repo, so it never carries over by surprise"} :boolean]])
+   [:repo/ignore-immutable? {:doc "Per repo, so it never carries over by surprise"} :boolean]
+   [:repo/last-ignore {:doc "The ignore that was the last action, which u reverts as a whole"} [:maybe ignore/Done]]])
 
 (def State
   "The session (terminal, preferences, modes) and the open repo."

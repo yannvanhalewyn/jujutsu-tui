@@ -37,7 +37,8 @@
    :repo/search nil
    :repo/preview nil
    :repo/preview-cache {}
-   :repo/ignore-immutable? false})
+   :repo/ignore-immutable? false
+   :repo/last-ignore nil})
 
 (defn init-state
   "`repo` is the jjtui.repo/Opened to start in, or nil with `mode` the repo
@@ -179,15 +180,21 @@
     [(-> (assoc state :app/log-gen gen) (update-repo assoc :repo/loading? true))
      [{:fx/type :load-log :fx/gen gen :fx/params (log-params state)}]]))
 
+(defn- run-background
+  "Starts the one background command `effect`, shown as `label` until its
+   result is back."
+  [state label effect]
+  (if (:app/busy state)
+    [(error state (str "Busy: " (:app/busy state))) []]
+    [(assoc state :app/busy label) [effect]]))
+
 (defn- run-jj
   "Runs a non-interactive jj command in the background, reloading after.
    `then` holds further commands, run while each succeeds."
   [state args {:keys [label success clear-marks? then]}]
-  (if (:app/busy state)
-    [(error state (str "Busy: " (:app/busy state))) []]
-    [(assoc state :app/busy (or label (str "jj " (first args))))
-     [(cond-> {:fx/type :jj :fx/args args :fx/success success :fx/clear-marks? clear-marks?}
-        (seq then) (assoc :fx/then (vec then)))]]))
+  (run-background state (or label (str "jj " (first args)))
+    (cond-> {:fx/type :jj :fx/args args :fx/success success :fx/clear-marks? clear-marks?}
+      (seq then) (assoc :fx/then (vec then)))))
 
 (defn- run-exec
   "Suspends the TUI to run `argv` in the terminal."
@@ -677,6 +684,101 @@
     [(error state err) []]
     (copy-text state (str/join "\n" (map str/trimr (:jj/descriptions result))) success)))
 
+;; ---------------------------------------------------------------------------
+;; Ignore
+
+(defn- short-id [state change-id]
+  (or (:change/short-id (entry-by-change state change-id)) change-id))
+
+(defn- shown-path
+  "The path of an ignore as the user reads it: directories end in a slash."
+  [{:ignore/keys [path dir?]}]
+  (str path (when dir? "/")))
+
+(defn- start-ignore
+  "Asks for the files of the cursor's change, to pick the path to ignore
+   from. Marks play no part: one ignore starts from one change."
+  [state private?]
+  (with-entry state
+    (fn [entry]
+      [(info state "Loading files…")
+       [{:fx/type :ignore-files :fx/change-id (:change/id entry) :fx/private? private?}]])))
+
+(defn- ancestor-dirs
+  "The directories `path` sits in, nearest first."
+  [path]
+  (->> (iterate #(subs % 0 (or (str/last-index-of % "/") 0)) path)
+    rest
+    (take-while seq)))
+
+(defn- ignore-items
+  "The ignore picker's candidates: literal paths, each file followed by the
+   directories it sits in, nearest first. `cursor-file` leads when it's one
+   of `files`. A directory says how many of the files it holds."
+  [files cursor-file]
+  (let [held (fn [dir] (count (filter #(str/starts-with? % (str dir "/")) files)))]
+    (into []
+      (comp (mapcat (fn [file]
+                      (cons {:ignore/path file :ignore/dir? false}
+                        (map (fn [dir] {:ignore/path dir :ignore/dir? true}) (ancestor-dirs file)))))
+            (distinct)
+            (map (fn [{:ignore/keys [path dir?] :as value}]
+                   (cond-> {:item/label (shown-path value) :item/value value}
+                     dir? (assoc :item/detail (let [n (held path)]
+                                                (str "(" n (if (= 1 n) " file)" " files)"))))))))
+      (cond->> files (some #{cursor-file} files) (cons cursor-file)))))
+
+(defn- ignore-files-loaded [state {:msg/keys [change-id private? result]}]
+  (let [files (:ignore/files result)]
+    (cond
+      (:jj/error result) [(error state (:jj/error result)) []]
+      (empty? files) [(error state (str "No files in " (short-id state change-id))) []]
+      :else
+      [(open-picker (assoc state :app/message nil) :ignore
+         (if private? "Ignore privately" "Ignore in .gitignore")
+         (ignore-items files (when (= change-id (:change/id (cursor-entry state)))
+                               (get-in (cursor-row state) [:row/file :file/path])))
+         :mode/ignore {:ignore/change-id change-id :ignore/private? private?})
+       []])))
+
+(defn- run-ignore [state request]
+  (run-background state "Ignoring"
+    {:fx/type :ignore
+     :fx/request request
+     :fx/ignore-immutable? (boolean (get-in state [:app/repo :repo/ignore-immutable?]))}))
+
+(defn- ignore-impact-loaded
+  "Runs the ignore, after a confirmation when it rewrites more than its
+   change and the working copy."
+  [state {:msg/keys [request result]}]
+  (if-let [err (:jj/error result)]
+    [(error state err) []]
+    (let [{:impact/keys [later tracked unchanged]} result
+          path (shown-path request)
+          plural (fn [n noun] (str n " " noun (when (not= 1 n) "s")))
+          reasons (cond-> []
+                    (pos? later) (conj (str "  Also removes " path " from " (plural later "later change")))
+                    (pos? unchanged) (conj (str "  Stops tracking " (plural tracked "file") " under " path)))]
+      (if (empty? reasons)
+        (run-ignore state request)
+        [(confirm (assoc state :app/message nil)
+           (into [(str "Ignore " path " from " (short-id state (:ignore/change-id request)) "?")] reasons)
+           [:ignore request])
+         []]))))
+
+(defn- ignored
+  "Reports the finished ignore and remembers it, for u to revert as a whole."
+  [state {:msg/keys [request result]}]
+  (let [state (assoc state :app/busy nil)
+        from (str " from " (short-id state (:ignore/change-id request)))]
+    (reload
+      (if-let [err (:jj/error result)]
+        (error (update-repo state assoc :repo/last-ignore nil) err)
+        (-> (update-repo state assoc :repo/last-ignore result)
+          (info (if (:ignore/wrote? result)
+                  (str "Ignored " (:ignore/entry result) from)
+                  (str "Stopped tracking " (shown-path request) from))))))))
+
 (defn perform
   "Runs a normal-mode action."
   [state action]
@@ -786,7 +888,13 @@
                      (run-exec state (ignore-immutable state (cond-> ["jj" "resolve" "-r" (:change/id entry)]
                                                                path (conj path)))))
                    [(error state (str (:change/short-id entry) " has no conflicts")) []])))
-    :undo (run-jj state ["undo"] {:label "Undoing"})
+    :ignore/shared (start-ignore state false)
+    :ignore/private (start-ignore state true)
+    ;; Whether the ignore still is the last thing that happened to the repo
+    ;; is for jjtui.ignore/undo! to find out
+    :undo (if-let [ignore (get-in state [:app/repo :repo/last-ignore])]
+            (run-background state "Undoing" {:fx/type :undo-ignore :fx/ignore ignore})
+            (run-jj state ["undo"] {:label "Undoing"}))
     :redo (run-jj state ["redo"] {:label "Redoing"})
     :toggle-ignore-immutable
     (let [state (update-in state [:app/repo :repo/ignore-immutable?] not)]
@@ -853,7 +961,7 @@
 (defn- picker-choice
   "Acts on the picked `item`. The repo chooser the picker filtered, if any,
    stays up until the repo opens, to show an error over if it doesn't."
-  [state {:mode/keys [purpose op source bookmarks graph back]} {:item/keys [value create?]}]
+  [state {:mode/keys [purpose op source bookmarks graph back ignore]} {:item/keys [value create?]}]
   (let [state (assoc state :app/mode back)]
     (case purpose
       :diff-tool [(info (assoc state :app/diff-tool value) (str "Diff tool: " (name value))) []]
@@ -866,6 +974,8 @@
       :branch-base (open-diff state (branch-target value source))
       :bookmark-op (bookmark-chosen state op value)
       :copy-bookmark (copy-values state [value] "bookmark")
+      :ignore [(info state "Checking what it rewrites…")
+               [{:fx/type :ignore-impact :fx/request (merge value ignore)}]]
       :repo (open-repo state :open value)
       :push (run-jj state ["git" "push" "-b" value] {:label "Pushing"})
       :pull
@@ -890,7 +1000,8 @@
                  {:label "Abandoning" :clear-marks? true
                   :success (str "Abandoned " (count arg) " change" (when (> (count arg) 1) "s"))})
       :bookmark-delete (run-jj state ["bookmark" "delete" arg]
-                         {:label "Deleting bookmark" :success (str "Deleted bookmark " arg)}))))
+                         {:label "Deleting bookmark" :success (str "Deleted bookmark " arg)})
+      :ignore (run-ignore state arg))))
 
 (defn- input-submitted [state {:mode/keys [purpose bookmark input]}]
   (let [value (str/trim (ti/value input))
@@ -1210,6 +1321,18 @@
         state (cond-> state (and ok? clear-marks?) (update-repo assoc :repo/marks #{}))]
     (reload state)))
 
+(defn- ignore-undone
+  "Reports the undo after an ignore: the ignore when it was reverted, else
+   what jj says it undid."
+  [state {:msg/keys [ignore result]}]
+  (let [{:jj/keys [exit out err]} result
+        state (-> (assoc state :app/busy nil) (update-repo assoc :repo/last-ignore nil))]
+    (reload
+      (cond
+        (not (zero? exit)) (error state (str/trim (str err)))
+        (:ignore/reverted? result) (info state (str "Undid ignore of " (:ignore/entry ignore)))
+        :else (info state (or (first-line err) (first-line out) "Done"))))))
+
 (defn- outdated?
   "A local bookmark the remote lacks or has elsewhere."
   [bms {bname :bookmark/name :bookmark/keys [remote synced?]}]
@@ -1282,6 +1405,10 @@
           :msg/log-loaded (log-loaded state msg)
           :msg/jj-done (jj-done state msg)
           :msg/bookmarks-loaded (bookmarks-loaded state msg)
+          :msg/ignore-files-loaded (ignore-files-loaded state msg)
+          :msg/ignore-impact-loaded (ignore-impact-loaded state msg)
+          :msg/ignored (ignored state msg)
+          :msg/ignore-undone (ignore-undone state msg)
           :msg/recent-repos-loaded (recent-repos-loaded state msg)
           :msg/description-loaded (description-loaded state msg)
           :msg/descriptions-loaded (descriptions-loaded state msg)

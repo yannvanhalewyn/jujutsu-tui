@@ -30,7 +30,7 @@
      [["q"] :quit "Quit"]]]
    ["View"
     [[["tab"] :files/toggle "Toggle files of change"]
-     [["shift+tab" "i"] :files/toggle-all "Toggle files of all changes"]
+     [["shift+tab"] :files/toggle-all "Toggle files of all changes"]
      [["|"] :split/toggle "Toggle split diff pane"]
      [["J"] :preview/down "Scroll diff pane down"]
      [["K"] :preview/up "Scroll diff pane up"]
@@ -58,6 +58,8 @@
      [["S"] :split-change "Split (interactive)"]
      [["r"] :rebase "Rebase (pick destination)"]
      [["M"] :resolve "Resolve conflicts (merge tool)"]
+     [["i"] :ignore/shared "Ignore a path in .gitignore…"]
+     [["I"] :ignore/private "Ignore a path privately…"]
      [["u"] :undo "Undo"]
      [["U"] :redo "Redo"]
      [["!"] :toggle-ignore-immutable "Toggle --ignore-immutable"]]]
