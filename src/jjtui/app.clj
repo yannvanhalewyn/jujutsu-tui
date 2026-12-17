@@ -1001,6 +1001,8 @@
                   :success (str "Abandoned " (count arg) " change" (when (> (count arg) 1) "s"))})
       :bookmark-delete (run-jj state ["bookmark" "delete" arg]
                          {:label "Deleting bookmark" :success (str "Deleted bookmark " arg)})
+      :update-stale (run-jj state ["workspace" "update-stale"]
+                      {:label "Updating the stale working copy" :success "Updated the stale working copy"})
       :ignore (run-ignore state arg))))
 
 (defn- input-submitted [state {:mode/keys [purpose bookmark input]}]
@@ -1283,9 +1285,21 @@
 (defn- first-line [s]
   (first (remove str/blank? (str/split-lines (or s "")))))
 
+(defn- stale-error?
+  "Whether jj refused because the working copy is stale: another workspace or
+   an operation elsewhere rewrote its commit. jj's hint names the fix."
+  [err]
+  (str/includes? err "jj workspace update-stale"))
+
 (defn- log-loaded [state {:msg/keys [gen result]}]
   (cond
     (not= gen (:app/log-gen state)) [state []]
+
+    (some-> (:jj/error result) stale-error?)
+    [(confirm (update-repo state assoc :repo/loading? false)
+       [(first-line (:jj/error result)) "Run jj workspace update-stale?"]
+       [:update-stale])
+     []]
 
     (:jj/error result)
     (let [state (-> state (update-repo assoc :repo/loading? false) (error (:jj/error result)))

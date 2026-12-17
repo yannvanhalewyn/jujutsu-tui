@@ -648,6 +648,22 @@
       (is (= :error (get-in s [:app/message :message/level])))
       (is (nil? (get-in (first fx) [:fx/params :revset]))))))
 
+(deftest stale-workspace-test
+  (let [s (loaded)
+        [s fx] (step s {:type :msg/log-loaded
+                        :msg/gen (:app/log-gen s)
+                        :msg/result {:jj/error (str "Error: The working copy is stale (not updated since operation 78da52a55cfb).\n"
+                                                    "Hint: Run `jj workspace update-stale` to update it.")}})]
+    (is (empty? fx))
+    (is (= :confirm (get-in s [:app/mode :mode/type])) "offers to update it")
+    (is (empty? (second (press s "n"))) "n leaves it stale")
+    (let [[s fx] (press s "y")]
+      (is (= ["workspace" "update-stale"] (jj-args fx)))
+      (let [[_ fx] (step s {:type :msg/jj-done
+                            :msg/effect (first fx)
+                            :msg/result {:jj/exit 0 :jj/out "" :jj/err ""}})]
+        (is (= [:load-log] (map :fx/type fx)) "the log reloads once it's updated")))))
+
 (defn- choosing
   "The chooser for /work/lib, a git repo inside the jj repo /work, with one
    recent repo."

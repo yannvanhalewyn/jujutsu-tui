@@ -107,6 +107,7 @@
               [:mode/on-yes [:or
                              [:tuple [:= :abandon] [:vector :string]]
                              [:tuple [:= :bookmark-delete] :string]
+                             [:tuple [:= :update-stale]]
                              [:tuple [:= :ignore] ignore/Request]]]]]
    [:input [:map
             [:mode/type [:= :input]]

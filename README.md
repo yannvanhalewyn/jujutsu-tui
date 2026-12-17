@@ -128,6 +128,8 @@ change, or for just the file under the cursor when its file list is expanded.
   `.gitignore` as part of that change, leaves the change and its descendants,
   and stays on disk. `I` does the same privately, through `info/exclude`.
 - `u` / `U` undo and redo through the operation log.
+- When the working copy is stale, because another workspace rewrote its
+  commit, jjtui offers to run `jj workspace update-stale` and reloads.
 - Outside a jj repo, jjtui offers to set jj up there, or to open one of the jj
   repos under the current directory or another recently visited one. Start
   typing to filter them in the same picker `w` uses.
