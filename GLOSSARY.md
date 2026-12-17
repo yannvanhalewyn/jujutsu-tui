@@ -30,6 +30,12 @@ _Avoid_: target, onto
 A change flagged in the log for a batch operation; marks become the sources when a rebase starts.
 _Avoid_: selection
 
+### Custom commands
+
+**Custom command**:
+A command the user defines in their configuration and runs against picked changes: once per change, or once over the set.
+_Avoid_: action (that is a built-in operation bound to a key), hook, plugin
+
 ### Ignoring
 
 **Ignore**:
