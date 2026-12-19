@@ -184,10 +184,22 @@
    [:repo/last-ignore {:doc "The ignore that was the last action, which u reverts as a whole"} [:maybe ignore/Done]]])
 
 (def Run
-  "A custom command run, rendered for its change when it was started."
+  "A custom command run, rendered for its change (or its set) when it was
+   enqueued. The runs one command start enqueues form a batch."
   [:map
+   [:run/id {:doc "Unique in the session, so a result names the run it answers"} :int]
    [:run/label {:doc "Of the custom command"} :string]
-   [:run/argv [:vector :string]]])
+   [:run/argv [:vector :string]]
+   [:run/batch {:doc "Id of its batch's first run"} :int]
+   [:run/index {:doc "1-based position in its batch"} :int]
+   [:run/size {:doc "Runs in its batch"} :int]])
+
+(def Tally
+  "The outcomes so far of a batch of several runs."
+  [:map
+   [:tally/batch :int]
+   [:tally/done :int]
+   [:tally/failed :int]])
 
 (def State
   "The session (terminal, preferences, modes) and the open repo."
@@ -204,6 +216,9 @@
     [:app/message [:maybe Message]]
     [:app/busy {:doc "Label of the running background command"} [:maybe :string]]
     [:app/run {:doc "The custom command run in flight, apart from :app/busy"} [:maybe Run]]
+    [:app/queue {:doc "Runs waiting behind :app/run, next first"} [:vector Run]]
+    [:app/run-seq {:doc "Runs enqueued so far: the next run's id"} :int]
+    [:app/tally {:doc "Of the batch in flight, when it has several runs"} [:maybe Tally]]
     [:app/width :int]
     [:app/height :int]
     [:app/dark? :boolean]

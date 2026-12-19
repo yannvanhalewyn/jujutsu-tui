@@ -55,6 +55,9 @@
    :app/message (when config-error {:message/text config-error :message/level :error})
    :app/busy nil
    :app/run nil
+   :app/queue []
+   :app/run-seq 0
+   :app/tally nil
    :app/width 80
    :app/height 24
    :app/dark? true
@@ -684,46 +687,100 @@
   (get-in state [:app/config :config/commands]))
 
 (defn- open-commands-menu
-  "The custom commands, ordered by name, to run on `entry`."
+  "The custom commands, ordered by name, to run on the marks, else on `entry`."
   [state entry]
   (if-let [commands (seq (custom-commands state))]
-    (open-menu state :commands (str "Run on " (:change/short-id entry))
+    (open-menu state :commands
+      (str "Run on " (let [marked (count (marked-entries state))]
+                       (if (pos? marked)
+                         (str marked " marked change" (when (> marked 1) "s"))
+                         (:change/short-id entry))))
       (mapv (fn [[_ c]] {:option/key (:command/key c) :option/label (:command/label c)})
         (sort-by key commands))
       :mode/entry entry)
     (error state "No custom commands configured: add them under :commands in the config")))
 
 (defn- command-vars
-  "The template variables of a run over `entry`; `$revset` names the run's
-   whole target."
-  [entry]
-  {"change-id" (:change/id entry)
-   "commit-id" (:change/commit-id entry)
-   "revset" (:change/id entry)})
+  "The template variables of a run over `targets`: a single change's, else
+   only `$revset`, the union of the set."
+  [targets]
+  (if (= 1 (count targets))
+    (let [entry (first targets)]
+      {"change-id" (:change/id entry)
+       "commit-id" (:change/commit-id entry)
+       "revset" (:change/id entry)})
+    {"revset" (str/join " | " (map :change/id targets))}))
+
+(defn- command-runs
+  "The runs of `command` on `targets`, rendered now: one per change, else one
+   over the set. Changes are addressed by id, which survives a rewrite."
+  [{:command/keys [label cmd each?]} targets]
+  (mapv (fn [vars] {:run/label label :run/argv (config/render-command cmd vars)})
+    (if each?
+      (map #(command-vars [%]) targets)
+      [(command-vars targets)])))
+
+(defn- enqueue
+  "Appends `runs` to the queue as one batch."
+  [state runs]
+  (let [id (:app/run-seq state)
+        size (count runs)]
+    (-> state
+      (update :app/queue into
+        (map-indexed (fn [i run] (assoc run :run/id (+ id i) :run/batch id :run/index (inc i) :run/size size)) runs))
+      (assoc :app/run-seq (+ id size)))))
+
+(defn- start-next
+  "Starts the next queued run unless one is in flight: one runs at a time."
+  [state]
+  (if-let [run (when-not (:app/run state) (first (:app/queue state)))]
+    [(assoc state :app/run run :app/queue (subvec (:app/queue state) 1)) [{:fx/type :run-command :fx/run run}]]
+    [state []]))
 
 (defn- start-command
-  "Runs the custom command keyed `k` on `entry`: an interactive one suspends
-   the TUI for a single run over the target, else it runs in the background,
-   apart from the busy lock, one at a time."
-  [state entry k]
-  (let [{:command/keys [label cmd interactive? wait?]}
+  "Runs the custom command keyed `k` on the targets and clears the marks: an
+   interactive one suspends the TUI for a single run over them, else its runs
+   queue in the background, apart from the busy lock."
+  [state k]
+  (let [{:command/keys [cmd interactive? wait?] :as command}
         (first (filter #(= k (:command/key %)) (vals (custom-commands state))))
-        argv (config/render-command cmd (command-vars entry))
-        run {:run/label label :run/argv argv}]
-    (cond
-      interactive? (run-exec state argv :wait? wait?)
-      (:app/run state) [(error state (str "Already running " (:run/label (:app/run state)))) []]
-      :else [(assoc state :app/run run) [{:fx/type :run-command :fx/run run}]])))
+        ts (targets state)]
+    (if interactive?
+      (run-exec state (config/render-command cmd (command-vars ts)) :wait? wait? :clear-marks? true)
+      (start-next (-> state
+                    (enqueue (command-runs command ts))
+                    (update-repo assoc :repo/marks #{}))))))
+
+(defn- run-failure [label exit stderr]
+  (if (nil? exit)
+    (str label " couldn't start: " stderr)
+    (str label " exited with " exit (when stderr (str ": " stderr)))))
+
+(defn- report-run
+  "A single run reports its outcome; a batch its failures, then its counts
+   once its last run is done."
+  [state {:run/keys [label batch index size]} exit stderr]
+  (let [ok? (= 0 exit)]
+    (if (= 1 size)
+      (if ok? (info state (str label " done")) (error state (run-failure label exit stderr)))
+      (let [{:tally/keys [done failed] :as tally}
+            (update (if (= batch (get-in state [:app/tally :tally/batch]))
+                      (:app/tally state)
+                      {:tally/batch batch :tally/done 0 :tally/failed 0})
+              (if ok? :tally/done :tally/failed) inc)
+            state (cond-> state (not ok?) (error (run-failure (str label " " index "/" size) exit stderr)))]
+        (if (= index size)
+          (-> (assoc state :app/tally nil)
+            (message (str label ": " done " done, " failed " failed") (if (pos? failed) :error :info)))
+          (assoc state :app/tally tally))))))
 
 (defn- command-done
-  "Reports the run's outcome and reloads the log, whichever it is."
+  "Reports the run's outcome, starts the next run and reloads the log,
+   whichever the outcome."
   [state {:msg/keys [run exit stderr]}]
-  (let [label (:run/label run)
-        state (assoc state :app/run nil)]
-    (reload (cond
-              (nil? exit) (error state (str label " couldn't start: " stderr))
-              (zero? exit) (info state (str label " done"))
-              :else (error state (str label " exited with " exit (when stderr (str ": " stderr))))))))
+  (let [[state next-fx] (start-next (assoc (report-run state run exit stderr) :app/run nil))
+        [state reload-fx] (reload state)]
+    [state (into reload-fx next-fx)]))
 
 (defn- descriptions-loaded
   "Copies the descriptions the copy menu asked for, without the newline each
@@ -998,7 +1055,7 @@
              {:label "Creating change"
               :success (str "Created new change " (if after? "after " "before ") (:change/short-id entry))})
       :copy (copy-choice state (:option/key option))
-      :commands (start-command state entry (:option/key option))
+      :commands (start-command state (:option/key option))
       :bookmark
       (let [op (if (= "d" (:option/key option)) :delete :rename)
             bms (:change/bookmarks entry)]

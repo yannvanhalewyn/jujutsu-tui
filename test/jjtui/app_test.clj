@@ -1105,10 +1105,10 @@
     (testing "a string template runs through sh with the cursor change's values quoted"
       (let [[s' fx] (press s "x" "d")]
         (is (nil? (:app/mode s')))
-        (is (= [{:fx/type :run-command
-                 :fx/run {:run/label "AI describe"
-                          :run/argv ["sh" "-c" "jj describe -r 'wwww' -m \"$(llm 'wwww' 'cw')\""]}}]
-               fx))))
+        (is (= [:run-command] (map :fx/type fx)))
+        (is (= {:run/label "AI describe"
+                :run/argv ["sh" "-c" "jj describe -r 'wwww' -m \"$(llm 'wwww' 'cw')\""]}
+               (select-keys (:fx/run (first fx)) [:run/label :run/argv])))))
     (testing "a vector template is the argv"
       (is (= ["tig" "bbbb"] (get-in (first (runs (second (press s "j" "x" "o")))) [:fx/run :run/argv])))))
   (testing "a value can't break out of its quotes"
@@ -1127,13 +1127,26 @@
         (is (= {:message/text "AI describe exited with 1: Error: Commit cw is immutable" :message/level :error}
                (:app/message s')))
         (is (= [:load-log] (map :fx/type fx')))))
-    (testing "a second command is refused while one runs, and starts once it's done"
+    (testing "a second command queues behind the one running, and starts once it's done"
       (let [[s' fx'] (press s "x" "a")]
         (is (empty? (runs fx')))
-        (is (= :error (get-in s' [:app/message :message/level])))
-        (is (str/includes? (get-in s' [:app/message :message/text]) "AI describe")))
-      (let [[s'] (command-done s fx 0 nil)]
-        (is (= 1 (count (runs (second (press s' "x" "a"))))))))))
+        (is (not= :error (get-in s' [:app/message :message/level])))
+        (let [[s'' fx''] (command-done s' fx 0 nil)]
+          (is (= [:load-log :run-command] (map :fx/type fx'')))
+          (is (= "Amend" (get-in (first (runs fx'')) [:fx/run :run/label])))
+          (is (= {:message/text "AI describe done" :message/level :info} (:app/message s''))
+            "a single run reports as before")
+          (is (= [:load-log] (map :fx/type (second (command-done s'' fx'' 0 nil))))))))))
+
+(defn- marked-loaded
+  "Commands configured, wwww and bbbb marked, cursor on aaaa."
+  []
+  (first (press (commands-loaded) "m" "m")))
+
+(defn- run-change
+  "The change the run in `effects` describes, from its rendered argv."
+  [effects]
+  (second (re-find #"-r '(\w+)'" (last (get-in (first (runs effects)) [:fx/run :run/argv])))))
 
 (deftest custom-command-busy-lock-test
   (testing "a built-in operation starts while a custom command runs"
@@ -1146,7 +1159,66 @@
     (let [[s] (press (commands-loaded) "e")
           [s' fx] (press s "x" "d")]
       (is (= "Editing" (:app/busy s')))
-      (is (= 1 (count (runs fx)))))))
+      (is (= 1 (count (runs fx))))))
+  (testing "a built-in operation starts while the queue drains, and the queue keeps going"
+    (let [[s run-fx] (press (marked-loaded) "x" "d")
+          [s fx] (press s "e")]
+      (is (= ["edit" "aaaa"] (jj-args fx)))
+      (let [[s' fx'] (command-done s run-fx 0 nil)]
+        (is (= "Editing" (:app/busy s')))
+        (is (= "bbbb" (run-change fx'))))))
+  (testing "a custom command enqueues while both a built-in operation and a run are going"
+    (let [[s run-fx] (press (commands-loaded) "x" "d")
+          [s] (press s "e")
+          [s fx] (press s "x" "a")]
+      (is (empty? (runs fx)))
+      (is (= "Amend" (get-in (first (runs (second (command-done s run-fx 0 nil)))) [:fx/run :run/label]))))))
+
+(defn- status-text [s] (last (str/split-lines (help-text s))))
+
+(deftest custom-command-marks-test
+  (testing "the menu says it runs on the marks"
+    (is (str/includes? (get-in (first (press (marked-loaded) "x")) [:app/mode :mode/title]) "2 marked")))
+  (testing "one run per marked change, in log order, one in flight at a time"
+    (let [[s fx] (press (marked-loaded) "x" "d")]
+      (is (= [:run-command] (map :fx/type fx)))
+      (is (= ["sh" "-c" "jj describe -r 'wwww' -m \"$(llm 'wwww' 'cw')\""]
+             (get-in (first fx) [:fx/run :run/argv])))
+      (is (empty? (get-in s [:app/repo :repo/marks])) "marks are cleared once the runs are enqueued")
+      (is (str/includes? (status-text s) "AI describe 1/2…"))
+      (let [[s fx] (command-done s fx 0 nil)]
+        (is (= [:load-log :run-command] (map :fx/type fx)) "each result reloads and starts the next")
+        (is (= ["sh" "-c" "jj describe -r 'bbbb' -m \"$(llm 'bbbb' 'cb')\""]
+               (get-in (first (runs fx)) [:fx/run :run/argv])))
+        (is (str/includes? (status-text s) "AI describe 2/2…"))
+        (let [[s fx] (command-done s fx 0 nil)]
+          (is (= [:load-log] (map :fx/type fx)))
+          (is (not (str/includes? (status-text s) "AI describe 2/2")))
+          (is (= {:message/text "AI describe: 2 done, 0 failed" :message/level :info} (:app/message s)))))))
+  (testing "a failed run doesn't stop the rest, and counts as failed"
+    (let [[s fx] (press (marked-loaded) "x" "d")
+          [s fx] (command-done s fx 1 "Error: No such revision wwww")]
+      (is (= "bbbb" (run-change fx)))
+      (is (= :error (get-in s [:app/message :message/level])))
+      (is (str/includes? (get-in s [:app/message :message/text]) "No such revision wwww"))
+      (let [[s fx] (command-done s fx 0 nil)]
+        (is (= [:load-log] (map :fx/type fx)))
+        (is (= {:message/text "AI describe: 1 done, 1 failed" :message/level :error} (:app/message s))))))
+  (testing "with :each? false, one run whose $revset is the union of the marks"
+    (let [s (assoc-in (marked-loaded) [:app/config :config/commands :browse]
+              (assoc describe-command :command/key "o" :command/cmd ["tig" "$revset"] :command/each? false))
+          [s fx] (press s "x" "o")]
+      (is (= [["tig" "wwww | bbbb"]] (map #(get-in % [:fx/run :run/argv]) (runs fx))))
+      (is (empty? (get-in s [:app/repo :repo/marks])))
+      (is (= [:load-log] (map :fx/type (second (command-done s fx 0 nil)))))))
+  (testing "a batch started behind another runs after it, and the status bar counts it"
+    (let [[s fx] (press (commands-loaded) "x" "a")
+          [s] (press s "m" "m" "x" "d")]
+      (is (str/includes? (status-text s) "Amend…"))
+      (is (str/includes? (status-text s) "+2 queued"))
+      (let [[s fx] (command-done s fx 0 nil)]
+        (is (= "wwww" (run-change fx)))
+        (is (str/includes? (status-text s) "AI describe 1/2…"))))))
 
 (deftest interactive-custom-command-test
   (let [browse {:command/key "o" :command/label "Browse" :command/cmd ["tig" "$revset"]
@@ -1159,6 +1231,11 @@
         (is (= [{:fx/type :quit}] fx))
         (is (= {:exec/argv ["tig" "wwww"] :exec/wait? false :exec/reload? true} (:app/exec s')))
         (is (nil? (:app/run s')))))
+    (testing "with marks, one run whose $revset is their union, and the marks are cleared"
+      (let [[s' fx] (press s "m" "m" "x" "o")]
+        (is (= [{:fx/type :quit}] fx))
+        (is (= ["tig" "wwww | bbbb"] (get-in s' [:app/exec :exec/argv])))
+        (is (empty? (get-in s' [:app/repo :repo/marks])))))
     (testing ":wait? asks for a key after it exits"
       (is (= {:exec/argv ["sh" "-c" "less 'wwww'"] :exec/wait? true :exec/reload? true}
              (:app/exec (first (press s "x" "p"))))))

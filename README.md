@@ -193,12 +193,14 @@ Optional EDN at `~/.config/jjtui/config.edn` (or `$JJTUI_CONFIG`, or
  ;; what the diff pane renders
  :preview-command "jj diff --git --color=always -r $revset $files | delta --width $width"
 
- ;; custom commands, listed by name in the x menu; their :key runs them on the
- ;; cursor's change in the background, then the log reloads.
+ ;; custom commands, listed by name in the x menu; their :key runs them in the
+ ;; background on the cursor's change, or once per marked change (:each? false
+ ;; = one run over the set). Runs queue and execute one at a time; the log
+ ;; reloads after each.
  ;; :cmd is a template like a diff tool's, with $change-id, $commit-id and
- ;; $revset (the change's id). :key, :label and :cmd are required and keys must
- ;; be unique ("escape" is the menu's); otherwise it's a config error and the
- ;; defaults apply
+ ;; $revset (the change's id, or the marked set's union for :each? false).
+ ;; :key, :label and :cmd are required and keys must be unique ("escape" is
+ ;; the menu's); otherwise it's a config error and the defaults apply
  :commands
  {:describe {:key   "d"
              :label "AI describe"

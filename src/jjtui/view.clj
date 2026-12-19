@@ -428,7 +428,10 @@
         {:repo/keys [dir marks ignore-immutable? revset search loading?]} (:app/repo state)
         right (str/join "  "
                 (remove nil?
-                  [(when-let [run (:app/run state)] (fg 3 (str "⟳ " (:run/label run) "…")))
+                  [(when-let [{:run/keys [label batch index size]} (:app/run state)]
+                     (let [behind (count (remove #(= batch (:run/batch %)) (:app/queue state)))]
+                       (fg 3 (str "⟳ " label (when (> size 1) (str " " index "/" size)) "…"
+                                  (when (pos? behind) (str " +" behind " queued"))))))
                    (when (and search (not= :search type))
                      (str (fg 3 (str "/" search)) " " (dim (match-count state (st/search-matches state search)))))
                    (when (seq marks) (fg 5 (str "● " (count marks) " marked")))
