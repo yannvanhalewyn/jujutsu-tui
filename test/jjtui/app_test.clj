@@ -1251,3 +1251,52 @@
     (testing "resuming with no background run waits for nothing"
       (let [[s'] (press s "x" "o")]
         (is (= [:load-log] (map :fx/type (second (app/after-exec s' {:exit 0})))))))))
+
+(deftest custom-command-cancel-test
+  (testing "the menu offers no cancel while nothing runs"
+    (is (not-any? #(= "X" (:option/key %))
+          (get-in (first (press (commands-loaded) "x")) [:app/mode :mode/options]))))
+  (testing "while a run is in flight, the menu offers a cancel entry after the commands"
+    (let [[s] (press (marked-loaded) "x" "d" "x")]
+      (is (= [["a" "Amend"] ["o" "Browse"] ["d" "AI describe"] ["X" "Cancel AI describe (+1 queued)"]]
+             (map (juxt :option/key :option/label) (get-in s [:app/mode :mode/options]))))))
+  (let [[s run-fx] (press (marked-loaded) "x" "d")
+        [s fx] (press s "x" "X")]
+    (testing "cancelling empties the queue and kills the run in flight"
+      (is (= [{:fx/type :cancel-command}] fx))
+      (is (nil? (:app/run s)))
+      (is (empty? (:app/queue s)))
+      (is (nil? (:app/mode s)))
+      (is (= {:message/text "Cancelled AI describe and 1 queued run" :message/level :info} (:app/message s)))
+      (is (not (str/includes? (status-text s) "AI describe 1/2"))))
+    (testing "the cancelled run's late result starts nothing and changes nothing"
+      (let [[s' fx'] (command-done s run-fx 143 nil)]
+        (is (empty? fx'))
+        (is (= s s'))))
+    (testing "a command started after the cancel runs normally"
+      (let [[s fx] (press s "x" "a")]
+        (is (= "Amend" (get-in (first (runs fx)) [:fx/run :run/label])))
+        (testing "and the cancelled run's late result doesn't end it"
+          (let [[s' fx'] (command-done s run-fx 143 nil)]
+            (is (empty? fx'))
+            (is (= "Amend" (get-in s' [:app/run :run/label])))
+            (is (= (:app/message s) (:app/message s')))))
+        (let [[s' fx'] (command-done s fx 0 nil)]
+          (is (= [:load-log] (map :fx/type fx')))
+          (is (= {:message/text "Amend done" :message/level :info} (:app/message s')))))))
+  (testing "cancelling a batch midway drops its counts"
+    (let [[s fx] (press (marked-loaded) "x" "d")
+          [s] (command-done s fx 1 "boom")
+          [s] (press s "x" "X")
+          _ (is (nil? (:app/tally s)))
+          [s fx] (press s "m" "m" "x" "d")
+          [s fx] (command-done s fx 0 nil)
+          [s] (command-done s fx 0 nil)]
+      (is (= {:message/text "AI describe: 2 done, 0 failed" :message/level :info} (:app/message s)))))
+  (testing "quitting kills the run in flight and drops the queue"
+    (let [[s fx] (press (marked-loaded) "x" "d" "q")]
+      (is (= #{:cancel-command :quit} (set (map :fx/type fx))))
+      (is (nil? (:app/run s)))
+      (is (empty? (:app/queue s)))))
+  (testing "quitting with nothing running only quits"
+    (is (= [{:fx/type :quit}] (second (press (commands-loaded) "q"))))))

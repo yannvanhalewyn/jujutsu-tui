@@ -196,11 +196,12 @@ Optional EDN at `~/.config/jjtui/config.edn` (or `$JJTUI_CONFIG`, or
  ;; custom commands, listed by name in the x menu; their :key runs them in the
  ;; background on the cursor's change, or once per marked change (:each? false
  ;; = one run over the set). Runs queue and execute one at a time; the log
- ;; reloads after each.
+ ;; reloads after each. While runs are going, X in the x menu cancels them:
+ ;; it kills the running process and drops the queue, as quitting jjtui does.
  ;; :cmd is a template like a diff tool's, with $change-id, $commit-id and
  ;; $revset (the change's id, or the marked set's union for :each? false).
- ;; :key, :label and :cmd are required and keys must be unique ("escape" is
- ;; the menu's); otherwise it's a config error and the defaults apply
+ ;; :key, :label and :cmd are required and keys must be unique ("escape" and
+ ;; "X" are the menu's); otherwise it's a config error and the defaults apply
  :commands
  {:describe {:key   "d"
              :label "AI describe"

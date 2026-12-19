@@ -124,6 +124,8 @@
     [:map [:fx/type [:= :run-command]] [:fx/run st/Run]]]
    [:await-command {:doc "Answers again with the running custom command's result, for a restarted program"}
     [:map [:fx/type [:= :await-command]]]]
+   [:cancel-command {:doc "Kills the running custom command's process, also when quitting"}
+    [:map [:fx/type [:= :cancel-command]]]]
    [:copy [:map
            [:fx/type [:= :copy]]
            [:fx/text {:doc "Piped to :config/clipboard-command"} :string]
@@ -191,21 +193,38 @@
       (str "Clipboard command (:clipboard-command) failed: " (ex-message e)))))
 
 (defn- run-command
-  "Runs `argv` in `dir` with no stdin, dropping its stdout. Returns its exit
-   code and last non-blank stderr line as message keys."
-  [dir argv]
+  "Runs `argv` in `dir` with no stdin, dropping its stdout, and keeps its
+   process in `handle` to be killed, unless that was killed already. Returns
+   its exit code and last non-blank stderr line as message keys."
+  [dir argv handle]
   (try
-    (let [{:keys [exit err]} @(p/process argv {:dir dir :in "" :out :discard :err :string})]
-      {:msg/exit exit
-       :msg/stderr (last (remove str/blank? (str/split-lines err)))})
+    (if-let [proc (locking handle
+                    (when-not (= ::killed @handle)
+                      (reset! handle (p/process argv {:dir dir :in "" :out :discard :err :string}))))]
+      (let [{:keys [exit err]} @proc]
+        {:msg/exit exit
+         :msg/stderr (last (remove str/blank? (str/split-lines err)))})
+      {:msg/exit nil :msg/stderr "cancelled"})
     (catch Exception e
       {:msg/exit nil :msg/stderr (ex-message e)})))
 
 (defonce ^:private running
-  ;; Promise of the custom command run's result message. The program it was
-  ;; started in stops for an interactive command and drops that message, so
-  ;; the restarted one waits on this instead.
-  (atom (promise)))
+  ;; The custom command run in flight: :result, the promise of its result
+  ;; message, and :handle, an atom of its process (::killed once cancelled).
+  ;; The program it was started in stops for an interactive command and drops
+  ;; that message, so the restarted one waits on the promise instead.
+  (atom {:result (promise) :handle (atom nil)}))
+
+(defn- kill-command!
+  "Kills the running custom command's process with its children (a string
+   template runs under sh), or keeps it from starting."
+  []
+  (let [handle (:handle @running)]
+    (locking handle
+      (let [proc @handle]
+        (when (and proc (not= ::killed proc))
+          (p/destroy-tree proc)))
+      (reset! handle ::killed))))
 
 (defn- deliver-result [result msg]
   (deliver result msg)
@@ -253,14 +272,18 @@
                                    (:fx/text effect))))
 
       :run-command
-      (let [result (promise)]
-        (reset! running result)
+      (let [result (promise)
+            handle (atom nil)]
+        (reset! running {:result result :handle handle})
         (program/cmd #(deliver-result result
                         (merge {:type :msg/command-done :msg/run (:fx/run effect)}
-                          (run-command dir (get-in effect [:fx/run :run/argv]))))))
+                          (run-command dir (get-in effect [:fx/run :run/argv]) handle)))))
 
       :await-command
-      (program/cmd #(deref @running))
+      (program/cmd #(deref (:result @running)))
+
+      ;; Right away: quitting drops every other command
+      :cancel-command (do (kill-command!) nil)
 
       :resolve-diff
       (program/cmd #(hash-map :type :msg/diff-resolved
@@ -314,10 +337,13 @@
 
 (defn ->cmd
   "One charm command for a list of effects. Quitting wins over everything
-   else, since the program is about to stop."
+   else, since the program is about to stop, but a custom command it cancels
+   is killed first. Suspending for an interactive command quits without one."
   [state effects]
   (cond
     (empty? effects) nil
-    (some #(= :quit (:fx/type %)) effects) program/quit-cmd
+    (some #(= :quit (:fx/type %)) effects)
+    (do (when (some #(= :cancel-command (:fx/type %)) effects) (kill-command!))
+      program/quit-cmd)
     (= 1 (count effects)) (effect->cmd state (first effects))
     :else (apply program/batch (map #(effect->cmd state %) effects))))

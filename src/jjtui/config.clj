@@ -172,9 +172,14 @@
    :config/split? (boolean (:split user))
    :config/split-ratio (:split-ratio user)})
 
+(def cancel-key
+  "Chooses the custom-command menu's cancel entry."
+  "X")
+
 (def ^:private reserved-menu-keys
-  "Keys the custom-command menu keeps for itself."
-  #{"escape"})
+  "Keys the custom-command menu keeps for itself, with what they do."
+  {"escape" "closes the menu"
+   cancel-key "cancels the runs"})
 
 (defn- and-list [xs]
   (if (next xs)
@@ -193,8 +198,9 @@
             :when (seq missing)]
         (str ":commands " k " is missing " (and-list missing)))
       (for [[k {key- :key}] sorted
-            :when (reserved-menu-keys key-)]
-        (str ":commands " k " uses key " (pr-str key-) ", which closes the menu"))
+            :let [reserved (reserved-menu-keys key-)]
+            :when reserved]
+        (str ":commands " k " uses key " (pr-str key-) ", which " reserved))
       (for [[key- entries] (sort-by key (group-by (comp :key val) sorted))
             :when (and (some? key-) (next entries))]
         (str ":commands " (and-list (map key entries)) " share key " (pr-str key-))))))

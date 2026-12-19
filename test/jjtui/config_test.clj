@@ -113,7 +113,10 @@
       (is (= [":commands :x is missing :key, :label and :cmd"] (config/command-errors {:x {}}))))
     (testing "the menu's own escape key can't be taken"
       (is (= [":commands :x uses key \"escape\", which closes the menu"]
-             (config/command-errors {:x (assoc ok :key "escape")}))))))
+             (config/command-errors {:x (assoc ok :key "escape")}))))
+    (testing "the menu's own cancel key can't be taken"
+      (is (= [":commands :x uses key \"X\", which cancels the runs"]
+             (config/command-errors {:x (assoc ok :key "X")}))))))
 
 (deftest load-config-commands-test
   (let [f (str (fs/create-temp-file {:suffix ".edn"}))

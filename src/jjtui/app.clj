@@ -686,8 +686,18 @@
 (defn- custom-commands [state]
   (get-in state [:app/config :config/commands]))
 
+(defn- cancel-option
+  "The menu entry cancelling the run in flight and the queue, while there's
+   one."
+  [state]
+  (when-let [{:run/keys [label]} (:app/run state)]
+    (let [queued (count (:app/queue state))]
+      {:option/key config/cancel-key
+       :option/label (str "Cancel " label (when (pos? queued) (str " (+" queued " queued)")))})))
+
 (defn- open-commands-menu
-  "The custom commands, ordered by name, to run on the marks, else on `entry`."
+  "The custom commands, ordered by name, to run on the marks, else on `entry`,
+   then the cancel entry while runs are going."
   [state entry]
   (if-let [commands (seq (custom-commands state))]
     (open-menu state :commands
@@ -695,8 +705,9 @@
                        (if (pos? marked)
                          (str marked " marked change" (when (> marked 1) "s"))
                          (:change/short-id entry))))
-      (mapv (fn [[_ c]] {:option/key (:command/key c) :option/label (:command/label c)})
-        (sort-by key commands))
+      (cond-> (mapv (fn [[_ c]] {:option/key (:command/key c) :option/label (:command/label c)})
+                (sort-by key commands))
+        (cancel-option state) (conj (cancel-option state)))
       :mode/entry entry)
     (error state "No custom commands configured: add them under :commands in the config")))
 
@@ -737,6 +748,29 @@
     [(assoc state :app/run run :app/queue (subvec (:app/queue state) 1)) [{:fx/type :run-command :fx/run run}]]
     [state []]))
 
+(defn- drop-runs
+  "Drops the queue and the run in flight, with the effect killing its process."
+  [state]
+  [(assoc state :app/run nil :app/queue [] :app/tally nil)
+   (if (:app/run state) [{:fx/type :cancel-command}] [])])
+
+(defn- cancel-runs
+  "Cancels the run in flight and the queue, which may have finished while the
+   menu was open."
+  [state]
+  (if-let [{:run/keys [label]} (:app/run state)]
+    (let [queued (count (:app/queue state))
+          [state fx] (drop-runs state)]
+      [(info state (str "Cancelled " label
+                        (when (pos? queued) (str " and " queued " queued run" (when (> queued 1) "s")))))
+       fx])
+    [(info state "No custom command running") []]))
+
+(defn- quit
+  "Stops the program, and the custom command runs with it."
+  [state]
+  (update (drop-runs state) 1 conj {:fx/type :quit}))
+
 (defn- start-command
   "Runs the custom command keyed `k` on the targets and clears the marks: an
    interactive one suspends the TUI for a single run over them, else its runs
@@ -776,11 +810,13 @@
 
 (defn- command-done
   "Reports the run's outcome, starts the next run and reloads the log,
-   whichever the outcome."
+   whichever the outcome. The result of a cancelled run is ignored."
   [state {:msg/keys [run exit stderr]}]
-  (let [[state next-fx] (start-next (assoc (report-run state run exit stderr) :app/run nil))
-        [state reload-fx] (reload state)]
-    [state (into reload-fx next-fx)]))
+  (if (not= (:run/id run) (get-in state [:app/run :run/id]))
+    [state []]
+    (let [[state next-fx] (start-next (assoc (report-run state run exit stderr) :app/run nil))
+          [state reload-fx] (reload state)]
+      [state (into reload-fx next-fx)])))
 
 (defn- descriptions-loaded
   "Copies the descriptions the copy menu asked for, without the newline each
@@ -912,7 +948,7 @@
     :help [(assoc state :app/mode {:mode/type :help :mode/offset 0
                                    :mode/search (ti/text-input :prompt "/" :focused false)})
            []]
-    :quit [state [{:fx/type :quit}]]
+    :quit (quit state)
 
     :files/toggle (toggle-files state)
     :files/toggle-all (reload (-> state
@@ -1055,7 +1091,9 @@
              {:label "Creating change"
               :success (str "Created new change " (if after? "after " "before ") (:change/short-id entry))})
       :copy (copy-choice state (:option/key option))
-      :commands (start-command state (:option/key option))
+      :commands (if (= config/cancel-key (:option/key option))
+                  (cancel-runs state)
+                  (start-command state (:option/key option)))
       :bookmark
       (let [op (if (= "d" (:option/key option)) :delete :rename)
             bms (:change/bookmarks entry)]
@@ -1236,7 +1274,7 @@
   (let [{:mode/keys [choices selected repos] :as mode} (:app/mode state)
         clamp #(max 0 (min % (dec (count choices))))]
     (cond
-      (#{"q" "escape"} k) [state [{:fx/type :quit}]]
+      (#{"q" "escape"} k) (quit state)
       (#{"j" "down"} k) [(assoc-in state [:app/mode :mode/selected] (clamp (inc selected))) []]
       (#{"k" "up"} k) [(assoc-in state [:app/mode :mode/selected] (clamp (dec selected))) []]
       (= "enter" k) (choose state (get choices selected))
