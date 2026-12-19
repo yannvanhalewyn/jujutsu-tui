@@ -2,7 +2,7 @@
 
 Terms (**custom command**, **mark**) are defined in [`GLOSSARY.md`](../../GLOSSARY.md).
 
-Status: not implemented.
+Status: implemented.
 
 ## Problem Statement
 
