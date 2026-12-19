@@ -204,9 +204,12 @@ Optional EDN at `~/.config/jjtui/config.edn` (or `$JJTUI_CONFIG`, or
  ;; booleans, and keys must be unique ("escape" and "X" are the menu's);
  ;; otherwise it's a config error and the defaults apply
  :commands
- {:describe {:key   "d"
+ {;; the diff goes to omp on stdin: one model call, no tools, about a second.
+  ;; Fails with omp's last stderr line when it prints nothing: `jj describe -m ""`
+  ;; would exit 0 and do nothing
+  :describe {:key   "d"
              :label "AI describe"
-             :cmd   "jj describe -r $change-id -m \"$(omp -p 'Write a commit message for jj change $change-id')\""}
+             :cmd   "msg=$(jj show --git -r $change-id | omp -p --no-session --no-tools --no-skills --no-rules --no-extensions --no-lsp --model claude-sonnet-5-5 --thinking low 'Write a Conventional Commits message for the jj change on stdin. Print only the message, without code fences.' | sed '/^```/d') && [ -n \"$msg\" ] || exit 1; jj describe -r $change-id -m \"$msg\""}
   ;; :interactive? true hands it the terminal instead, like a diff tool, once
   ;; over the target; :wait? true waits for a key after it exits
   :browse   {:key "o" :label "Open in lazygit" :cmd "lazygit" :interactive? true}}}
