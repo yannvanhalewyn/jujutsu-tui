@@ -693,18 +693,27 @@
       :mode/entry entry)
     (error state "No custom commands configured: add them under :commands in the config")))
 
+(defn- command-vars
+  "The template variables of a run over `entry`; `$revset` names the run's
+   whole target."
+  [entry]
+  {"change-id" (:change/id entry)
+   "commit-id" (:change/commit-id entry)
+   "revset" (:change/id entry)})
+
 (defn- start-command
-  "Runs the custom command keyed `k` on `entry` in the background, apart from
-   the busy lock. One runs at a time."
+  "Runs the custom command keyed `k` on `entry`: an interactive one suspends
+   the TUI for a single run over the target, else it runs in the background,
+   apart from the busy lock, one at a time."
   [state entry k]
-  (let [{:command/keys [label cmd]} (first (filter #(= k (:command/key %)) (vals (custom-commands state))))
-        run {:run/label label
-             :run/argv (config/render-command cmd {"change-id" (:change/id entry)
-                                                   "commit-id" (:change/commit-id entry)
-                                                   "revset" (:change/id entry)})}]
-    (if-let [running (:app/run state)]
-      [(error state (str "Already running " (:run/label running))) []]
-      [(assoc state :app/run run) [{:fx/type :run-command :fx/run run}]])))
+  (let [{:command/keys [label cmd interactive? wait?]}
+        (first (filter #(= k (:command/key %)) (vals (custom-commands state))))
+        argv (config/render-command cmd (command-vars entry))
+        run {:run/label label :run/argv argv}]
+    (cond
+      interactive? (run-exec state argv :wait? wait?)
+      (:app/run state) [(error state (str "Already running " (:run/label (:app/run state)))) []]
+      :else [(assoc state :app/run run) [{:fx/type :run-command :fx/run run}]])))
 
 (defn- command-done
   "Reports the run's outcome and reloads the log, whichever it is."
@@ -1444,8 +1453,12 @@
                 (update-repo assoc :repo/preview-cache {} :repo/preview nil))
         state (if (and exit (not (zero? exit)))
                 (error state (str "Command exited with " exit))
-                state)]
-    (if reload? (reload state) [state []])))
+                state)
+        ;; The suspended program dropped the background run's result
+        await (when (:app/run state) [{:fx/type :await-command}])]
+    (if reload?
+      (update (reload state) 1 into await)
+      [state (vec await)])))
 
 (defn update-state
   "[state msg] -> [state effects]"

@@ -122,6 +122,8 @@
                    [:fx/success {:doc "Message once they're copied"} :string]]]
    [:run-command {:doc "Runs a custom command in the workspace root, no stdin, stdout dropped"}
     [:map [:fx/type [:= :run-command]] [:fx/run st/Run]]]
+   [:await-command {:doc "Answers again with the running custom command's result, for a restarted program"}
+    [:map [:fx/type [:= :await-command]]]]
    [:copy [:map
            [:fx/type [:= :copy]]
            [:fx/text {:doc "Piped to :config/clipboard-command"} :string]
@@ -199,6 +201,16 @@
     (catch Exception e
       {:msg/exit nil :msg/stderr (ex-message e)})))
 
+(defonce ^:private running
+  ;; Promise of the custom command run's result message. The program it was
+  ;; started in stops for an interactive command and drops that message, so
+  ;; the restarted one waits on this instead.
+  (atom (promise)))
+
+(defn- deliver-result [result msg]
+  (deliver result msg)
+  msg)
+
 (defn- effect->cmd [state effect]
   (let [dir (get-in state [:app/repo :repo/dir])
         log-template (get-in state [:app/config :config/log-template])]
@@ -241,8 +253,14 @@
                                    (:fx/text effect))))
 
       :run-command
-      (program/cmd #(merge {:type :msg/command-done :msg/run (:fx/run effect)}
-                      (run-command dir (get-in effect [:fx/run :run/argv]))))
+      (let [result (promise)]
+        (reset! running result)
+        (program/cmd #(deliver-result result
+                        (merge {:type :msg/command-done :msg/run (:fx/run effect)}
+                          (run-command dir (get-in effect [:fx/run :run/argv]))))))
+
+      :await-command
+      (program/cmd #(deref @running))
 
       :resolve-diff
       (program/cmd #(hash-map :type :msg/diff-resolved

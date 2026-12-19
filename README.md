@@ -200,7 +200,10 @@ Optional EDN at `~/.config/jjtui/config.edn` (or `$JJTUI_CONFIG`, or
  :commands
  {:describe {:key   "d"
              :label "AI describe"
-             :cmd   "jj describe -r $change-id -m \"$(omp -p 'Write a commit message for jj change $change-id')\""}}}
+             :cmd   "jj describe -r $change-id -m \"$(omp -p 'Write a commit message for jj change $change-id')\""}
+  ;; :interactive? true hands it the terminal instead, like a diff tool, once
+  ;; over the target; :wait? true waits for a key after it exits
+  :browse   {:key "o" :label "Open in lazygit" :cmd "lazygit" :interactive? true}}}
 ```
 
 Template variables, tool presets and every key are covered in

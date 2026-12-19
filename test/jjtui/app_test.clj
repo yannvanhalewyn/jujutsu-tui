@@ -1147,3 +1147,30 @@
           [s' fx] (press s "x" "d")]
       (is (= "Editing" (:app/busy s')))
       (is (= 1 (count (runs fx)))))))
+
+(deftest interactive-custom-command-test
+  (let [browse {:command/key "o" :command/label "Browse" :command/cmd ["tig" "$revset"]
+                :command/each? true :command/interactive? true :command/wait? false}
+        s (with-commands {:browse browse
+                          :peek (assoc browse :command/key "p" :command/cmd "less $revset" :command/wait? true)
+                          :describe describe-command})]
+    (testing "suspends the TUI for one run over the cursor change, even with :each?, reloading after"
+      (let [[s' fx] (press s "x" "o")]
+        (is (= [{:fx/type :quit}] fx))
+        (is (= {:exec/argv ["tig" "wwww"] :exec/wait? false :exec/reload? true} (:app/exec s')))
+        (is (nil? (:app/run s')))))
+    (testing ":wait? asks for a key after it exits"
+      (is (= {:exec/argv ["sh" "-c" "less 'wwww'"] :exec/wait? true :exec/reload? true}
+             (:app/exec (first (press s "x" "p"))))))
+    (testing "it starts while a background command runs"
+      (let [[s'] (press s "x" "d")
+            [s'' fx] (press s' "x" "o")]
+        (is (= [{:fx/type :quit}] fx))
+        (is (= ["tig" "wwww"] (get-in s'' [:app/exec :exec/argv])))
+        (testing "and the resumed TUI waits again for the background run's result, which a suspend would lose"
+          (let [[s3 fx3] (app/after-exec s'' {:exit 0})]
+            (is (= #{:load-log :await-command} (set (map :fx/type fx3))))
+            (is (= "AI describe" (get-in s3 [:app/run :run/label])))))))
+    (testing "resuming with no background run waits for nothing"
+      (let [[s'] (press s "x" "o")]
+        (is (= [:load-log] (map :fx/type (second (app/after-exec s' {:exit 0})))))))))

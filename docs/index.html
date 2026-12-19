@@ -354,12 +354,17 @@ bb seed &lt;recipe&gt; [dir] # build a throwaway demo repo, default /tmp/jjtui-&
         <tr><td class="k"><code>:key</code></td><td>Key choosing the command inside the <kbd>x</kbd> menu, so it never collides with built-in keys.</td></tr>
         <tr><td class="k"><code>:label</code></td><td>Shown in the menu and in the status line.</td></tr>
         <tr><td class="k"><code>:cmd</code></td><td>Command template, as for diff tools: a string runs with <code>sh -c</code>, every substituted value shell-quoted; a vector is argv. Variables: <code>$change-id</code> and <code>$commit-id</code> of the change, and <code>$revset</code> (the change's id).</td></tr>
+        <tr><td class="k"><code>:interactive?</code></td><td>Default false. True suspends jjtui and hands the command the terminal, as diff tools get it; the log reloads when it exits. It always makes a single run over the target, with <code>$revset</code> naming it, and it can start while a background command runs.</td></tr>
+        <tr><td class="k"><code>:wait?</code></td><td>Default false. Of an interactive command: wait for a key after it exits, to read its output. A non-zero exit always waits.</td></tr>
       </tbody></table>
       <div class="code"><div class="label">Example: an LLM writes the description</div><button class="copy" type="button">Copy</button><pre>:commands
 {:describe {:key   "d"
             :label "AI describe"
             :cmd   "jj describe -r $change-id -m \"$(omp -p 'Write a commit message for jj change $change-id')\""}}</pre></div>
       <p class="muted"><kbd>x</kbd> <kbd>d</kbd> then describes the cursor's change. Prefer <code>$change-id</code> in commands that rewrite: it still names the change after a rewrite, its commit id doesn't.</p>
+      <div class="code"><div class="label">Example: tools that need the terminal</div><button class="copy" type="button">Copy</button><pre>:commands
+{:browse {:key "o" :label "Open in lazygit" :cmd "lazygit" :interactive? true}
+ :show   {:key "s" :label "Show" :cmd ["jj" "show" "-r" "$revset"] :interactive? true :wait? true}}</pre></div>
 
       <h3>Template variables</h3>
       <table class="t"><thead><tr><th>Variable</th><th>Expands to</th></tr></thead><tbody>
@@ -482,7 +487,7 @@ const ROADMAP = [
   { title: 'File history', area: 'history', status: 'planned', notes: 'Log filtered to the file under the cursor.' },
   { title: 'Open file at revision', area: 'diff', status: 'planned', notes: 'Open the selected file as of the cursor change in $EDITOR.' },
   { title: 'Copy menu', area: 'ui', status: 'done', notes: 'c: copy the change id (c short, C full), git commit sha (g / G), full description (d), bookmark (b) or, on a file row, the file path (f) of the cursor change, or of every marked change, to the system clipboard through :clipboard-command (pbcopy, wl-copy or xclip by default).' },
-  { title: 'Custom commands', area: 'config', status: 'done', notes: 'x: menu of the :commands in the config; runs one in the background on the cursor change ($change-id, $commit-id, $revset), reloads the log and reports its label or exit code and last stderr line.' },
+  { title: 'Custom commands', area: 'config', status: 'done', notes: 'x: menu of the :commands in the config; runs one in the background on the cursor change ($change-id, $commit-id, $revset), reloads the log and reports its label or exit code and last stderr line. :interactive? true suspends the TUI and runs it in the terminal instead (:wait? true waits for a key after).' },
   { title: 'Configurable keymap', area: 'config', status: 'planned', notes: 'Remap keys from config.edn.' },
   { title: 'Per-repo config', area: 'config', status: 'planned', notes: 'Repo-local overrides merged over the user config.' },
   { title: 'Mouse support', area: 'ui', status: 'idea', notes: 'Click to move the cursor, scroll panes.' },
@@ -627,7 +632,7 @@ const CONFIG_KEYS = [
   [':diff-tools', '{:jj … :difftool …}', 'Named diff tools, plus presets for programs found on PATH. String = run with `sh -c`; vector = argv with `"$files"` expanding to zero or more args; map = `{:cmd … :wait? true}` to wait for a key afterwards. A key you define replaces the preset of that name.'],
   [':preview-command', '["jj" "diff" "--no-pager" "--color=always" "-r" "$revset" "$files"]', 'Command for the split diff pane (stdout is captured, ANSI colors kept).'],
   [':clipboard-command', 'nil', 'Command the copy menu (`c`) pipes the copied text to. String = run with `sh -c`; vector = argv. nil = the first installed of `pbcopy`, `wl-copy`, `xclip -selection clipboard`; with none of them, copying reports an error naming this key.'],
-  [':commands', '{}', 'Custom commands run from the `x` menu, by name: `{:key "d" :label "AI describe" :cmd "jj describe -r $change-id …"}`. `:cmd` is a template like a diff tool\'s, with `$change-id`, `$commit-id` and `$revset`. See Custom commands below.'],
+  [':commands', '{}', 'Custom commands run from the `x` menu, by name: `{:key "d" :label "AI describe" :cmd "jj describe -r $change-id …"}`. `:cmd` is a template like a diff tool\'s, with `$change-id`, `$commit-id` and `$revset`; `:interactive? true` runs it in the terminal (`:wait? true` waits for a key after). See Custom commands below.'],
   [':revset', 'nil', "Log revset; nil = jj's `revsets.log`."],
   [':log-template', 'nil', "nil = jj's `templates.log`."],
   [':show-files', 'false', 'Start with inline file lists expanded.'],
