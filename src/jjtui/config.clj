@@ -38,10 +38,21 @@
    [:tool/cmd Command]
    [:tool/wait? {:doc "Wait for a key after the tool exits"} :boolean]])
 
+(def CustomCommand
+  "A command the user runs on changes from the x menu."
+  [:map {:closed true}
+   [:command/key {:doc "Chooses it in the menu"} :string]
+   [:command/label :string]
+   [:command/cmd Command]
+   [:command/each? {:doc "One run per change, else one over the set"} :boolean]
+   [:command/interactive? {:doc "Runs in the terminal instead of the background"} :boolean]
+   [:command/wait? {:doc "Of an interactive one: wait for a key after it exits"} :boolean]])
+
 (def Config
   [:map {:closed true}
    [:config/diff-tool {:doc "Initially active key of :config/diff-tools"} :keyword]
    [:config/diff-tools [:map-of :keyword Tool]]
+   [:config/commands {:doc "Custom commands by name"} [:map-of :keyword CustomCommand]]
    [:config/preview-command Command]
    [:config/clipboard-command {:doc "Gets the text to copy on stdin; nil = none found"} [:maybe Command]]
    [:config/revset {:doc "nil = jj's revsets.log"} [:maybe :string]]
@@ -61,6 +72,7 @@
    :diff-tools {:jj (into paged-jj ["diff" "-r" "$revset" "$files"])
                 :difftool ["git" "difftool" "--dir-diff" "$from-sha" "$to-sha" "--" "$files"]}
    :preview-command ["jj" "diff" "--no-pager" "--color=always" "-r" "$revset" "$files"]
+   :commands {}
    :clipboard-command nil
    :revset nil
    :log-template nil
@@ -135,12 +147,23 @@
     {:tool/cmd (:cmd tool) :tool/wait? (boolean (:wait? tool))}
     {:tool/cmd tool :tool/wait? false}))
 
+(defn- user->command
+  "A custom command is {:key :label :cmd} plus optional flags."
+  [{:keys [key label cmd each? interactive? wait?] :or {each? true}}]
+  {:command/key key
+   :command/label label
+   :command/cmd cmd
+   :command/each? (boolean each?)
+   :command/interactive? (boolean interactive?)
+   :command/wait? (boolean wait?)})
+
 (defn user->internal
   "Translates a complete user config (see `merge-config`) into a `Config`,
    expanding its sugar."
   [user]
   {:config/diff-tool (:diff-tool user)
    :config/diff-tools (update-vals (:diff-tools user) user->tool)
+   :config/commands (update-vals (:commands user) user->command)
    :config/preview-command (:preview-command user)
    :config/clipboard-command (:clipboard-command user)
    :config/revset (:revset user)

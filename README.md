@@ -168,6 +168,7 @@ Press `?` for the full keymap.
 | `enter` | open diff | `M` | resolve | `m` | mark |
 | `?` | help | `c` | copy id / sha / description… | `esc` | clear marks |
 | | | `i` `I` | ignore a path / privately | | |
+| | | `x` | custom commands… | | |
 
 All bindings, with filtering: [docs → Keybindings](https://yannvanhalewyn.github.io/jujutsu-tui/#keys).
 
@@ -190,7 +191,16 @@ Optional EDN at `~/.config/jjtui/config.edn` (or `$JJTUI_CONFIG`, or
  :clipboard-command "tmux load-buffer -w -"
 
  ;; what the diff pane renders
- :preview-command "jj diff --git --color=always -r $revset $files | delta --width $width"}
+ :preview-command "jj diff --git --color=always -r $revset $files | delta --width $width"
+
+ ;; custom commands, listed by name in the x menu; their :key runs them on the
+ ;; cursor's change in the background, then the log reloads.
+ ;; :cmd is a template like a diff tool's, with $change-id, $commit-id and
+ ;; $revset (the change's id)
+ :commands
+ {:describe {:key   "d"
+             :label "AI describe"
+             :cmd   "jj describe -r $change-id -m \"$(omp -p 'Write a commit message for jj change $change-id')\""}}}
 ```
 
 Template variables, tool presets and every key are covered in

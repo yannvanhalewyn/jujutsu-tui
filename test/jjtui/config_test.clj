@@ -61,6 +61,28 @@
       (is (true? (:config/show-files? cfg)))
       (is (false? (:config/split? cfg))))))
 
+(deftest commands-test
+  (let [describe {:key "d" :label "AI describe" :cmd "jj describe -r $change-id"}]
+    (testing "none by default"
+      (is (= {} (:config/commands (config/user->internal (config/merge-config nil (constantly false)))))))
+    (testing "an entry gets the flag defaults, under qualified keys"
+      (is (= {:describe {:command/key "d"
+                         :command/label "AI describe"
+                         :command/cmd "jj describe -r $change-id"
+                         :command/each? true
+                         :command/interactive? false
+                         :command/wait? false}}
+             (:config/commands (config/user->internal (config/merge-config {:commands {:describe describe}}
+                                                        (constantly false)))))))
+    (testing "flags are coerced to booleans"
+      (is (= {:command/each? false :command/interactive? true :command/wait? true}
+             (-> (config/merge-config {:commands {:browse {:key "o" :label "lazygit" :cmd ["lazygit"]
+                                                           :each? false :interactive? :yes :wait? 1}}}
+                   (constantly false))
+               config/user->internal
+               (get-in [:config/commands :browse])
+               (select-keys [:command/each? :command/interactive? :command/wait?])))))))
+
 (deftest clipboard-command-test
   (testing "the first installed of pbcopy, wl-copy and xclip"
     (is (= ["pbcopy"] (:clipboard-command (config/merge-config nil #{"pbcopy" "xclip"}))))

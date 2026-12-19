@@ -54,6 +54,7 @@
    :app/mode mode
    :app/message (when config-error {:message/text config-error :message/level :error})
    :app/busy nil
+   :app/run nil
    :app/width 80
    :app/height 24
    :app/dark? true
@@ -676,6 +677,45 @@
         "b" (copy-bookmarks state ts)
         "f" (copy-values state [(get-in (cursor-row state) [:row/file :file/path])] "path")))))
 
+;; ---------------------------------------------------------------------------
+;; Custom commands
+
+(defn- custom-commands [state]
+  (get-in state [:app/config :config/commands]))
+
+(defn- open-commands-menu
+  "The custom commands, ordered by name, to run on `entry`."
+  [state entry]
+  (if-let [commands (seq (custom-commands state))]
+    (open-menu state :commands (str "Run on " (:change/short-id entry))
+      (mapv (fn [[_ c]] {:option/key (:command/key c) :option/label (:command/label c)})
+        (sort-by key commands))
+      :mode/entry entry)
+    (error state "No custom commands configured: add them under :commands in the config")))
+
+(defn- start-command
+  "Runs the custom command keyed `k` on `entry` in the background, apart from
+   the busy lock. One runs at a time."
+  [state entry k]
+  (let [{:command/keys [label cmd]} (first (filter #(= k (:command/key %)) (vals (custom-commands state))))
+        run {:run/label label
+             :run/argv (config/render-command cmd {"change-id" (:change/id entry)
+                                                   "commit-id" (:change/commit-id entry)
+                                                   "revset" (:change/id entry)})}]
+    (if-let [running (:app/run state)]
+      [(error state (str "Already running " (:run/label running))) []]
+      [(assoc state :app/run run) [{:fx/type :run-command :fx/run run}]])))
+
+(defn- command-done
+  "Reports the run's outcome and reloads the log, whichever it is."
+  [state {:msg/keys [run exit stderr]}]
+  (let [label (:run/label run)
+        state (assoc state :app/run nil)]
+    (reload (cond
+              (nil? exit) (error state (str label " couldn't start: " stderr))
+              (zero? exit) (info state (str label " done"))
+              :else (error state (str label " exited with " exit (when stderr (str ": " stderr))))))))
+
 (defn- descriptions-loaded
   "Copies the descriptions the copy menu asked for, without the newline each
    ends in."
@@ -865,6 +905,7 @@
                      :mode/entry entry)
                    []]))
     :copy-menu (with-entry state #(vector (open-copy-menu state %) []))
+    :commands/menu (with-entry state #(vector (open-commands-menu state %) []))
     :edit (with-entry state #(run-jj state (ignore-immutable state ["edit" (:change/id %)])
                                {:label "Editing" :success (str "Editing " (:change/short-id %))}))
     :abandon (let [ts (targets state)]
@@ -948,6 +989,7 @@
              {:label "Creating change"
               :success (str "Created new change " (if after? "after " "before ") (:change/short-id entry))})
       :copy (copy-choice state (:option/key option))
+      :commands (start-command state entry (:option/key option))
       :bookmark
       (let [op (if (= "d" (:option/key option)) :delete :rename)
             bms (:change/bookmarks entry)]
@@ -1206,8 +1248,9 @@
         option (first (filter #(= k (:option/key %)) (:mode/options mode)))
         flag (:option/toggle option)]
     (cond
-      (#{"escape" "q"} k) [(assoc state :app/mode nil) []]
-      (nil? option) [state []]
+      (= "escape" k) [(assoc state :app/mode nil) []]
+      ;; A custom command keyed q takes q from closing the menu
+      (nil? option) [(cond-> state (= "q" k) (assoc :app/mode nil)) []]
       flag [(update-in state [:app/mode :mode/flags] #(if (contains? % flag) (disj % flag) (conj % flag))) []]
       :else (menu-choice state mode option))))
 
@@ -1426,6 +1469,7 @@
           :msg/recent-repos-loaded (recent-repos-loaded state msg)
           :msg/description-loaded (description-loaded state msg)
           :msg/descriptions-loaded (descriptions-loaded state msg)
+          :msg/command-done (command-done state msg)
           :msg/copied [(if-let [err (:msg/error msg)] (error state err) (info state (:msg/success msg))) []]
           :msg/repo-opened (repo-opened state msg)
           :msg/diff-resolved (let [result (:msg/result msg)]

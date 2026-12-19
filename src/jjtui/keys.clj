@@ -49,6 +49,7 @@
    ["Changes"
     [[["d"] :describe "Describe"]
      [["c"] :copy-menu "Copy… (id, sha, description…)"]
+     [["x"] :commands/menu "Custom commands…"]
      [["n"] :new "New change (merge if marked)"]
      [["N"] :new-menu "New… (after / before)"]
      [["e"] :edit "Edit change"]

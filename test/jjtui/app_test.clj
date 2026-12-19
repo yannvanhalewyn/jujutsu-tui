@@ -1051,3 +1051,99 @@
           (is (= ["undo"] (jj-args (second (press s "u")))))))))
   (testing "a failed ignore leaves nothing for u to revert"
     (is (= ["undo"] (jj-args (second (press (first (ignored {:jj/error "boom"})) "u")))))))
+
+;; ---------------------------------------------------------------------------
+;; Custom commands
+
+(def ^:private describe-command
+  {:command/key "d" :command/label "AI describe"
+   :command/cmd "jj describe -r $change-id -m \"$(llm $revset $commit-id)\""
+   :command/each? true :command/interactive? false :command/wait? false})
+
+(defn- with-commands
+  "The sample log loaded, cursor on wwww, with `commands` configured."
+  [commands]
+  (assoc-in (loaded) [:app/config :config/commands] commands))
+
+(defn- commands-loaded []
+  (with-commands {:describe describe-command
+                  :browse (assoc describe-command :command/key "o" :command/label "Browse" :command/cmd ["tig" "$revset"])
+                  :amend (assoc describe-command :command/key "a" :command/label "Amend")}))
+
+(defn- runs [effects] (filterv #(= :run-command (:fx/type %)) effects))
+
+(defn- command-done
+  "Answers the run of the :run-command effect in `effects`."
+  [state effects exit stderr]
+  (step state {:type :msg/command-done :msg/run (:fx/run (first (runs effects))) :msg/exit exit :msg/stderr stderr}))
+
+(deftest custom-command-menu-test
+  (let [s (commands-loaded)]
+    (testing "x lists the commands by key and label, ordered by name"
+      (let [[s' fx] (press s "x")]
+        (is (= :menu (get-in s' [:app/mode :mode/type])))
+        (is (str/includes? (get-in s' [:app/mode :mode/title]) "wwww"))
+        (is (= [["a" "Amend"] ["o" "Browse"] ["d" "AI describe"]]
+               (map (juxt :option/key :option/label) (get-in s' [:app/mode :mode/options]))))
+        (is (empty? fx))))
+    (testing "esc closes it with nothing run"
+      (let [[s' fx] (press s "x" "escape")]
+        (is (nil? (:app/mode s')))
+        (is (empty? fx))))
+    (testing "a command keyed q runs instead of closing the menu"
+      (let [[_ fx] (press (with-commands {:q (assoc describe-command :command/key "q")}) "x" "q")]
+        (is (= 1 (count (runs fx))))))
+    (testing "without commands x opens no menu and names the config key"
+      (let [[s' fx] (press (loaded) "x")]
+        (is (nil? (:app/mode s')))
+        (is (empty? fx))
+        (is (= :error (get-in s' [:app/message :message/level])))
+        (is (str/includes? (get-in s' [:app/message :message/text]) ":commands"))))))
+
+(deftest custom-command-run-test
+  (let [s (commands-loaded)]
+    (testing "a string template runs through sh with the cursor change's values quoted"
+      (let [[s' fx] (press s "x" "d")]
+        (is (nil? (:app/mode s')))
+        (is (= [{:fx/type :run-command
+                 :fx/run {:run/label "AI describe"
+                          :run/argv ["sh" "-c" "jj describe -r 'wwww' -m \"$(llm 'wwww' 'cw')\""]}}]
+               fx))))
+    (testing "a vector template is the argv"
+      (is (= ["tig" "bbbb"] (get-in (first (runs (second (press s "j" "x" "o")))) [:fx/run :run/argv])))))
+  (testing "a value can't break out of its quotes"
+    (let [s (assoc-in (commands-loaded) [:app/repo :repo/log :log/entries 0 :change/commit-id] "it's")]
+      (is (= ["sh" "-c" "jj describe -r 'wwww' -m \"$(llm 'wwww' 'it'\\''s')\""]
+             (get-in (first (runs (second (press s "x" "d")))) [:fx/run :run/argv]))))))
+
+(deftest custom-command-result-test
+  (let [[s fx] (press (commands-loaded) "x" "d")]
+    (testing "success shows the label and reloads the log"
+      (let [[s' fx'] (command-done s fx 0 nil)]
+        (is (= {:message/text "AI describe done" :message/level :info} (:app/message s')))
+        (is (= [:load-log] (map :fx/type fx')))))
+    (testing "failure shows the exit code and the stderr line, and reloads too"
+      (let [[s' fx'] (command-done s fx 1 "Error: Commit cw is immutable")]
+        (is (= {:message/text "AI describe exited with 1: Error: Commit cw is immutable" :message/level :error}
+               (:app/message s')))
+        (is (= [:load-log] (map :fx/type fx')))))
+    (testing "a second command is refused while one runs, and starts once it's done"
+      (let [[s' fx'] (press s "x" "a")]
+        (is (empty? (runs fx')))
+        (is (= :error (get-in s' [:app/message :message/level])))
+        (is (str/includes? (get-in s' [:app/message :message/text]) "AI describe")))
+      (let [[s'] (command-done s fx 0 nil)]
+        (is (= 1 (count (runs (second (press s' "x" "a"))))))))))
+
+(deftest custom-command-busy-lock-test
+  (testing "a built-in operation starts while a custom command runs"
+    (let [[s run-fx] (press (commands-loaded) "x" "d")
+          [s' fx] (press s "e")]
+      (is (= ["edit" "wwww"] (jj-args fx)))
+      (testing "and the command's result doesn't end the operation"
+        (is (= "Editing" (:app/busy (first (command-done s' run-fx 0 nil))))))))
+  (testing "a custom command starts while a built-in operation is busy"
+    (let [[s] (press (commands-loaded) "e")
+          [s' fx] (press s "x" "d")]
+      (is (= "Editing" (:app/busy s')))
+      (is (= 1 (count (runs fx)))))))

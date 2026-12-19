@@ -428,7 +428,8 @@
         {:repo/keys [dir marks ignore-immutable? revset search loading?]} (:app/repo state)
         right (str/join "  "
                 (remove nil?
-                  [(when (and search (not= :search type))
+                  [(when-let [run (:app/run state)] (fg 3 (str "⟳ " (:run/label run) "…")))
+                   (when (and search (not= :search type))
                      (str (fg 3 (str "/" search)) " " (dim (match-count state (st/search-matches state search)))))
                    (when (seq marks) (fg 5 (str "● " (count marks) " marked")))
                    (when ignore-immutable? (fg 1 "!immutable"))

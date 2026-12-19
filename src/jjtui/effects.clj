@@ -55,6 +55,11 @@
                               [:type [:= :msg/descriptions-loaded]]
                               [:msg/success {:doc "Of the effect, to report once copied"} :string]
                               [:msg/result jj/Descriptions]]]
+   [:msg/command-done [:map
+                       [:type [:= :msg/command-done]]
+                       [:msg/run st/Run]
+                       [:msg/exit {:doc "nil: it couldn't start"} [:maybe :int]]
+                       [:msg/stderr {:doc "Its last non-blank line, or why it couldn't start"} [:maybe :string]]]]
    [:msg/copied [:map
                  [:type [:= :msg/copied]]
                  [:msg/success :string]
@@ -115,6 +120,8 @@
                    [:fx/type [:= :descriptions]]
                    [:fx/commit-ids {:doc "Whose full descriptions to read, in this order"} [:vector :string]]
                    [:fx/success {:doc "Message once they're copied"} :string]]]
+   [:run-command {:doc "Runs a custom command in the workspace root, no stdin, stdout dropped"}
+    [:map [:fx/type [:= :run-command]] [:fx/run st/Run]]]
    [:copy [:map
            [:fx/type [:= :copy]]
            [:fx/text {:doc "Piped to :config/clipboard-command"} :string]
@@ -181,6 +188,17 @@
     (catch Exception e
       (str "Clipboard command (:clipboard-command) failed: " (ex-message e)))))
 
+(defn- run-command
+  "Runs `argv` in `dir` with no stdin, dropping its stdout. Returns its exit
+   code and last non-blank stderr line as message keys."
+  [dir argv]
+  (try
+    (let [{:keys [exit err]} @(p/process argv {:dir dir :in "" :out :discard :err :string})]
+      {:msg/exit exit
+       :msg/stderr (last (remove str/blank? (str/split-lines err)))})
+    (catch Exception e
+      {:msg/exit nil :msg/stderr (ex-message e)})))
+
 (defn- effect->cmd [state effect]
   (let [dir (get-in state [:app/repo :repo/dir])
         log-template (get-in state [:app/config :config/log-template])]
@@ -221,6 +239,10 @@
                       :msg/success (:fx/success effect)
                       :msg/error (copy-to-clipboard (get-in state [:app/config :config/clipboard-command])
                                    (:fx/text effect))))
+
+      :run-command
+      (program/cmd #(merge {:type :msg/command-done :msg/run (:fx/run effect)}
+                      (run-command dir (get-in effect [:fx/run :run/argv]))))
 
       :resolve-diff
       (program/cmd #(hash-map :type :msg/diff-resolved

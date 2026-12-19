@@ -96,7 +96,7 @@
              [:mode/back {:optional true :doc "The repo chooser the picker filters, returned to on escape"} NoRepo]]]
    [:menu [:map
            [:mode/type [:= :menu]]
-           [:mode/purpose [:enum :new :bookmark :copy]]
+           [:mode/purpose [:enum :new :bookmark :copy :commands]]
            [:mode/title :string]
            [:mode/options [:vector MenuOption]]
            [:mode/flags [:set :keyword]]
@@ -183,6 +183,12 @@
    [:repo/ignore-immutable? {:doc "Per repo, so it never carries over by surprise"} :boolean]
    [:repo/last-ignore {:doc "The ignore that was the last action, which u reverts as a whole"} [:maybe ignore/Done]]])
 
+(def Run
+  "A custom command run, rendered for its change when it was started."
+  [:map
+   [:run/label {:doc "Of the custom command"} :string]
+   [:run/argv [:vector :string]]])
+
 (def State
   "The session (terminal, preferences, modes) and the open repo."
   [:and
@@ -197,6 +203,7 @@
     [:app/mode [:maybe Mode]]
     [:app/message [:maybe Message]]
     [:app/busy {:doc "Label of the running background command"} [:maybe :string]]
+    [:app/run {:doc "The custom command run in flight, apart from :app/busy"} [:maybe Run]]
     [:app/width :int]
     [:app/height :int]
     [:app/dark? :boolean]
