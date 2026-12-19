@@ -351,7 +351,7 @@ bb seed &lt;recipe&gt; [dir] # build a throwaway demo repo, default /tmp/jjtui-&
       <h3 id="custom-commands">Custom commands</h3>
       <p class="muted">Your own commands, run on a change from the <kbd>x</kbd> menu. <code>:commands</code> maps a name to an entry; the menu lists the entries ordered by name. Pressing an entry's key runs it in the background against the cursor's change, from the workspace root, with no stdin and its stdout dropped, while you keep working: other operations still run meanwhile, but a second custom command is refused until the first is done. When it finishes the log reloads and the status line shows the label, or the exit code and the last line the command wrote to stderr. jjtui knows nothing about what the command does: <kbd>!</kbd> (ignore immutable) doesn't reach it, so jj's refusal to rewrite an immutable change comes back as a failed run, and a command that runs a single jj operation is reverted by one <kbd>u</kbd>.</p>
       <table class="t"><thead><tr><th>Field</th><th>Meaning</th></tr></thead><tbody>
-        <tr><td class="k"><code>:key</code></td><td>Key choosing the command inside the <kbd>x</kbd> menu, so it never collides with built-in keys.</td></tr>
+        <tr><td class="k"><code>:key</code></td><td>Key choosing the command inside the <kbd>x</kbd> menu, so it never collides with built-in keys. Must be unique across commands, and not <code>"escape"</code>, which closes the menu (a command keyed <code>q</code> takes <kbd>q</kbd> from closing it).</td></tr>
         <tr><td class="k"><code>:label</code></td><td>Shown in the menu and in the status line.</td></tr>
         <tr><td class="k"><code>:cmd</code></td><td>Command template, as for diff tools: a string runs with <code>sh -c</code>, every substituted value shell-quoted; a vector is argv. Variables: <code>$change-id</code> and <code>$commit-id</code> of the change, and <code>$revset</code> (the change's id).</td></tr>
         <tr><td class="k"><code>:interactive?</code></td><td>Default false. True suspends jjtui and hands the command the terminal, as diff tools get it; the log reloads when it exits. It always makes a single run over the target, with <code>$revset</code> naming it, and it can start while a background command runs.</td></tr>
@@ -361,6 +361,7 @@ bb seed &lt;recipe&gt; [dir] # build a throwaway demo repo, default /tmp/jjtui-&
 {:describe {:key   "d"
             :label "AI describe"
             :cmd   "jj describe -r $change-id -m \"$(omp -p 'Write a commit message for jj change $change-id')\""}}</pre></div>
+      <p class="muted"><code>:key</code>, <code>:label</code> and <code>:cmd</code> are required. An entry missing one, or two commands sharing a key, is a config error at startup naming the entries; the defaults apply until it's fixed.</p>
       <p class="muted"><kbd>x</kbd> <kbd>d</kbd> then describes the cursor's change. Prefer <code>$change-id</code> in commands that rewrite: it still names the change after a rewrite, its commit id doesn't.</p>
       <div class="code"><div class="label">Example: tools that need the terminal</div><button class="copy" type="button">Copy</button><pre>:commands
 {:browse {:key "o" :label "Open in lazygit" :cmd "lazygit" :interactive? true}

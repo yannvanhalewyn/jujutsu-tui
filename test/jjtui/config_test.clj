@@ -1,5 +1,7 @@
 (ns jjtui.config-test
   (:require
+    [babashka.fs :as fs]
+    [clojure.string :as str]
     [clojure.test :refer [deftest is testing]]
     [jjtui.config :as config]))
 
@@ -96,3 +98,38 @@
     (doseq [cmd ["tmux load-buffer -" ["tmux" "load-buffer" "-"]]]
       (is (= cmd (:config/clipboard-command
                    (config/user->internal (config/merge-config {:clipboard-command cmd} #{"pbcopy"}))))))))
+
+(deftest command-errors-test
+  (let [ok {:key "d" :label "AI describe" :cmd "jj describe -r $change-id"}]
+    (testing "a valid :commands map has no errors"
+      (is (empty? (config/command-errors {:describe ok :browse (assoc ok :key "o")}))))
+    (testing "commands sharing a key are named together"
+      (is (= [":commands :a and :b share key \"d\""]
+             (config/command-errors {:b ok :a ok}))))
+    (testing "an entry missing a field names the entry and the fields"
+      (is (= [":commands :x is missing :key"] (config/command-errors {:x (dissoc ok :key)})))
+      (is (= [":commands :x is missing :label"] (config/command-errors {:x (dissoc ok :label)})))
+      (is (= [":commands :x is missing :cmd"] (config/command-errors {:x (dissoc ok :cmd)})))
+      (is (= [":commands :x is missing :key, :label and :cmd"] (config/command-errors {:x {}}))))
+    (testing "the menu's own escape key can't be taken"
+      (is (= [":commands :x uses key \"escape\", which closes the menu"]
+             (config/command-errors {:x (assoc ok :key "escape")}))))))
+
+(deftest load-config-commands-test
+  (let [f (str (fs/create-temp-file {:suffix ".edn"}))
+        load (fn [user] (spit f (pr-str user)) (config/load-config f))]
+    (try
+      (testing "bad commands are a config error and the defaults apply"
+        (let [{:keys [config error]} (load {:split true
+                                            :commands {:a {:key "d" :label "A" :cmd "a"}
+                                                       :b {:key "d" :label "B" :cmd "b"}
+                                                       :c {:key "c"}}})]
+          (is (str/includes? error ":commands :a and :b share key \"d\""))
+          (is (str/includes? error ":commands :c is missing :label and :cmd"))
+          (is (= {} (:config/commands config)))
+          (is (false? (:config/split? config)))))
+      (testing "valid commands load without error"
+        (let [{:keys [config error]} (load {:commands {:a {:key "d" :label "A" :cmd "a"}}})]
+          (is (nil? error))
+          (is (= #{:a} (set (keys (:config/commands config)))))))
+      (finally (fs/delete f)))))

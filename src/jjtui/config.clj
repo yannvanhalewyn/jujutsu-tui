@@ -172,6 +172,33 @@
    :config/split? (boolean (:split user))
    :config/split-ratio (:split-ratio user)})
 
+(def ^:private reserved-menu-keys
+  "Keys the custom-command menu keeps for itself."
+  #{"escape"})
+
+(defn- and-list [xs]
+  (if (next xs)
+    (str (str/join ", " (butlast xs)) " and " (last xs))
+    (str (first xs))))
+
+(defn command-errors
+  "Why the user `:commands` map can't be offered in the menu: entries
+   missing a required field, keys the menu reserves, and keys shared by
+   several commands. Empty when valid."
+  [commands]
+  (let [sorted (sort-by key commands)]
+    (concat
+      (for [[k entry] sorted
+            :let [missing (remove #(some? (get entry %)) [:key :label :cmd])]
+            :when (seq missing)]
+        (str ":commands " k " is missing " (and-list missing)))
+      (for [[k {key- :key}] sorted
+            :when (reserved-menu-keys key-)]
+        (str ":commands " k " uses key " (pr-str key-) ", which closes the menu"))
+      (for [[key- entries] (sort-by key (group-by (comp :key val) sorted))
+            :when (and (some? key-) (next entries))]
+        (str ":commands " (and-list (map key entries)) " share key " (pr-str key-))))))
+
 (defn load-config
   "Reads the user config at `override` (see `config-path`). Returns
    {:config Config :error message-or-nil :path path}; on error the config is
@@ -181,10 +208,13 @@
     (if-not (fs/exists? path)
       {:config (user->internal (merge-config nil)) :path path}
       (try
-        {:config (user->internal
-                   (merge-config (edn/read-string {:readers {'env #(System/getenv (str %))}}
-                                   (slurp path))))
-         :path path}
+        (let [user (merge-config (edn/read-string {:readers {'env #(System/getenv (str %))}}
+                                   (slurp path)))]
+          (if-let [errors (seq (command-errors (:commands user)))]
+            {:config (user->internal (merge-config nil))
+             :path path
+             :error (str "Invalid config " path ": " (str/join "; " errors))}
+            {:config (user->internal user) :path path}))
         (catch Exception e
           {:config (user->internal (merge-config nil))
            :path path
