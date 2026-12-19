@@ -209,6 +209,7 @@
       {:msg/exit nil :msg/stderr (ex-message e)})))
 
 (defonce ^:private running
+  ;; Module state, unlike the other effects: a process can't live in app state.
   ;; The custom command run in flight: :result, the promise of its result
   ;; message, and :handle, an atom of its process (::killed once cancelled).
   ;; The program it was started in stops for an interactive command and drops

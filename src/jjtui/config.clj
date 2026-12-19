@@ -186,24 +186,50 @@
     (str (str/join ", " (butlast xs)) " and " (last xs))
     (str (first xs))))
 
+(def ^:private command-fields
+  "The fields of a user `:commands` entry: [field required? valid? what a
+   valid value is]."
+  [[:key true #(and (string? %) (not (str/blank? %))) "a non-blank string"]
+   [:label true string? "a string"]
+   [:cmd true #(or (string? %) (and (sequential? %) (every? string? %))) "a string or a vector of strings"]
+   [:each? false boolean? "true or false"]
+   [:interactive? false boolean? "true or false"]
+   [:wait? false boolean? "true or false"]])
+
+(defn- entry-errors
+  "Why the `:commands` entry named `k` is malformed: not a map, missing a
+   required field, or a field of the wrong type."
+  [k entry]
+  (if-not (map? entry)
+    [(str ":commands " k " must be a map")]
+    (let [missing (for [[field required?] command-fields
+                        :when (and required? (nil? (get entry field)))]
+                    field)]
+      (concat
+        (when (seq missing)
+          [(str ":commands " k " is missing " (and-list missing))])
+        (for [[field required? valid? expected] command-fields
+              :let [v (get entry field)]
+              :when (and (if required? (some? v) (contains? entry field))
+                         (not (valid? v)))]
+          (str ":commands " k " " field " must be " expected))))))
+
 (defn command-errors
-  "Why the user `:commands` map can't be offered in the menu: entries
-   missing a required field, keys the menu reserves, and keys shared by
-   several commands. Empty when valid."
+  "Why the user `:commands` map can't be offered in the menu: malformed
+   entries, keys the menu reserves, and keys shared by several commands.
+   Empty when valid."
   [commands]
-  (let [sorted (sort-by key commands)]
+  (let [sorted (sort-by key commands)
+        cmd-key (fn [[_ entry]] (when (and (map? entry) (string? (:key entry))) (:key entry)))]
     (concat
-      (for [[k entry] sorted
-            :let [missing (remove #(some? (get entry %)) [:key :label :cmd])]
-            :when (seq missing)]
-        (str ":commands " k " is missing " (and-list missing)))
-      (for [[k {key- :key}] sorted
-            :let [reserved (reserved-menu-keys key-)]
+      (mapcat #(apply entry-errors %) sorted)
+      (for [command sorted
+            :let [reserved (reserved-menu-keys (cmd-key command))]
             :when reserved]
-        (str ":commands " k " uses key " (pr-str key-) ", which " reserved))
-      (for [[key- entries] (sort-by key (group-by (comp :key val) sorted))
-            :when (and (some? key-) (next entries))]
-        (str ":commands " (and-list (map key entries)) " share key " (pr-str key-))))))
+        (str ":commands " (key command) " uses key " (pr-str (cmd-key command)) ", which " reserved))
+      (for [[k entries] (sort-by key (group-by cmd-key sorted))
+            :when (and (some? k) (next entries))]
+        (str ":commands " (and-list (map key entries)) " share key " (pr-str k))))))
 
 (defn load-config
   "Reads the user config at `override` (see `config-path`). Returns

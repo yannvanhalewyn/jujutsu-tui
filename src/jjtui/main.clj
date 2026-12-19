@@ -70,6 +70,9 @@ Press ? inside the TUI for keybindings.")
                 :view view/render
                 :alt-screen true
                 :overflow :bottom
+                ;; Quits through app/update-state, which also kills a custom
+                ;; command still running
+                :ctrl-c :message
                 ;; Asked once; restarts reuse the answer instead of re-querying
                 :dark-background? (:app/dark-known state)}))
 

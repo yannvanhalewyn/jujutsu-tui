@@ -363,7 +363,7 @@ bb seed &lt;recipe&gt; [dir] # build a throwaway demo repo, default /tmp/jjtui-&
 {:describe {:key   "d"
             :label "AI describe"
             :cmd   "jj describe -r $change-id -m \"$(omp -p 'Write a commit message for jj change $change-id')\""}}</pre></div>
-      <p class="muted"><code>:key</code>, <code>:label</code> and <code>:cmd</code> are required. An entry missing one, or two commands sharing a key, is a config error at startup naming the entries; the defaults apply until it's fixed.</p>
+      <p class="muted"><code>:key</code>, <code>:label</code> and <code>:cmd</code> are required: <code>:key</code> a non-blank string, <code>:label</code> a string, <code>:cmd</code> a string or a vector of strings; the flags, when given, are <code>true</code> or <code>false</code>. An entry missing a field or with one of the wrong type, or two commands sharing a key, is a config error at startup naming the entries and fields; the defaults apply until it's fixed.</p>
       <p class="muted"><kbd>x</kbd> <kbd>d</kbd> then describes the cursor's change. Prefer <code>$change-id</code> in commands that rewrite: it still names the change after a rewrite, its commit id doesn't.</p>
       <div class="code"><div class="label">Example: tools that need the terminal</div><button class="copy" type="button">Copy</button><pre>:commands
 {:browse {:key "o" :label "Open in lazygit" :cmd "lazygit" :interactive? true}

@@ -1299,4 +1299,12 @@
       (is (nil? (:app/run s)))
       (is (empty? (:app/queue s)))))
   (testing "quitting with nothing running only quits"
-    (is (= [{:fx/type :quit}] (second (press (commands-loaded) "q"))))))
+    (is (= [{:fx/type :quit}] (second (press (commands-loaded) "q")))))
+  (testing "ctrl+c quits from any mode, killing the run in flight and dropping the queue"
+    (doseq [before [[] ["x"] ["d"]]]
+      (let [[s fx] (apply press (marked-loaded) (concat ["x" "d"] before [(msg/key-press "c" :ctrl true)]))]
+        (is (= #{:cancel-command :quit} (set (map :fx/type fx))) (str "after " before))
+        (is (nil? (:app/run s)))
+        (is (empty? (:app/queue s))))))
+  (testing "ctrl+c quits the repo chooser"
+    (is (= [{:fx/type :quit}] (second (press (choosing) (msg/key-press "c" :ctrl true)))))))

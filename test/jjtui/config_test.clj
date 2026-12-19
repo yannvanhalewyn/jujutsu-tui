@@ -2,7 +2,7 @@
   (:require
     [babashka.fs :as fs]
     [clojure.string :as str]
-    [clojure.test :refer [deftest is testing]]
+    [clojure.test :refer [are deftest is testing]]
     [jjtui.config :as config]))
 
 (deftest render-command-test
@@ -76,14 +76,23 @@
                          :command/wait? false}}
              (:config/commands (config/user->internal (config/merge-config {:commands {:describe describe}}
                                                         (constantly false)))))))
-    (testing "flags are coerced to booleans"
+    (testing "flags given are kept"
       (is (= {:command/each? false :command/interactive? true :command/wait? true}
              (-> (config/merge-config {:commands {:browse {:key "o" :label "lazygit" :cmd ["lazygit"]
-                                                           :each? false :interactive? :yes :wait? 1}}}
+                                                           :each? false :interactive? true :wait? true}}}
                    (constantly false))
                config/user->internal
                (get-in [:config/commands :browse])
-               (select-keys [:command/each? :command/interactive? :command/wait?])))))))
+               (select-keys [:command/each? :command/interactive? :command/wait?])))))
+    (testing "a user entry deep-merges over an existing one, keeping the others"
+      (with-redefs [config/defaults (assoc config/defaults :commands {:describe describe
+                                                                      :show {:key "s" :label "Show" :cmd ["jj" "show"]}})]
+        (is (= {:describe (assoc describe :label "Describe" :each? false)
+                :show {:key "s" :label "Show" :cmd ["jj" "show"]}
+                :browse {:key "o" :label "lazygit" :cmd "lazygit"}}
+               (:commands (config/merge-config {:commands {:describe {:label "Describe" :each? false}
+                                                           :browse {:key "o" :label "lazygit" :cmd "lazygit"}}}
+                            (constantly false)))))))))
 
 (deftest clipboard-command-test
   (testing "the first installed of pbcopy, wl-copy and xclip"
@@ -111,6 +120,21 @@
       (is (= [":commands :x is missing :label"] (config/command-errors {:x (dissoc ok :label)})))
       (is (= [":commands :x is missing :cmd"] (config/command-errors {:x (dissoc ok :cmd)})))
       (is (= [":commands :x is missing :key, :label and :cmd"] (config/command-errors {:x {}}))))
+    (testing "an entry that isn't a map"
+      (is (= [":commands :x must be a map"] (config/command-errors {:x "jj describe"}))))
+    (testing "a field of the wrong type names the entry and the field"
+      (are [field value expected] (= [(str ":commands :x " field " must be " expected)]
+                                     (config/command-errors {:x (assoc ok field value)}))
+        :key :d "a non-blank string"
+        :key " " "a non-blank string"
+        :label 3 "a string"
+        :cmd 42 "a string or a vector of strings"
+        :cmd ["jj" 1] "a string or a vector of strings"
+        :each? "no" "true or false"
+        :interactive? nil "true or false"
+        :wait? 1 "true or false"))
+    (testing "flags may be left out, and given as booleans"
+      (is (empty? (config/command-errors {:x (assoc ok :each? false :interactive? true :wait? false)}))))
     (testing "the menu's own escape key can't be taken"
       (is (= [":commands :x uses key \"escape\", which closes the menu"]
              (config/command-errors {:x (assoc ok :key "escape")}))))

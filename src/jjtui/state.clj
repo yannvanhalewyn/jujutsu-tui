@@ -42,7 +42,9 @@
   [:map
    [:option/key :string]
    [:option/label :string]
-   [:option/toggle {:optional true :doc "Flag the key toggles instead of choosing"} :keyword]])
+   [:option/toggle {:optional true :doc "Flag the key toggles instead of choosing"} :keyword]
+   [:option/cancel? {:optional true :doc "Cancels the custom command runs"} :boolean]
+   [:option/command {:optional true :doc "Name of the custom command it runs"} :keyword]])
 
 (def Choice
   "An option of the repo chooser."

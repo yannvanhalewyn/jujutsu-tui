@@ -610,15 +610,25 @@
    {:option/key "d" :option/label "description"}
    {:option/key "b" :option/label "bookmark"}])
 
+(defn- counted
+  "`n` of `noun`, pluralised: \"1 queued run\", \"2 queued runs\"."
+  [n noun]
+  (str n " " noun (when (not= 1 n) "s")))
+
+(defn- targets-name
+  "Names what a menu acts on: the marked changes, else `entry`."
+  [state entry]
+  (let [marked (count (marked-entries state))]
+    (if (pos? marked)
+      (counted marked "marked change")
+      (:change/short-id entry))))
+
 (defn- open-copy-menu
   "The copy menu for the targets. The file path is offered on a file row only."
   [state entry]
-  (let [marked (count (marked-entries state))
-        file (get-in (cursor-row state) [:row/file :file/path])]
+  (let [file (get-in (cursor-row state) [:row/file :file/path])]
     (open-menu state :copy
-      (str "Copy from " (if (pos? marked)
-                          (str marked " marked change" (when (> marked 1) "s"))
-                          (:change/short-id entry)))
+      (str "Copy from " (targets-name state entry))
       (cond-> copy-options
         file (conj {:option/key "f" :option/label (str "file path  " file)}))
       :mode/entry entry)))
@@ -693,6 +703,7 @@
   (when-let [{:run/keys [label]} (:app/run state)]
     (let [queued (count (:app/queue state))]
       {:option/key config/cancel-key
+       :option/cancel? true
        :option/label (str "Cancel " label (when (pos? queued) (str " (+" queued " queued)")))})))
 
 (defn- open-commands-menu
@@ -701,11 +712,9 @@
   [state entry]
   (if-let [commands (seq (custom-commands state))]
     (open-menu state :commands
-      (str "Run on " (let [marked (count (marked-entries state))]
-                       (if (pos? marked)
-                         (str marked " marked change" (when (> marked 1) "s"))
-                         (:change/short-id entry))))
-      (cond-> (mapv (fn [[_ c]] {:option/key (:command/key c) :option/label (:command/label c)})
+      (str "Run on " (targets-name state entry))
+      (cond-> (mapv (fn [[command-name c]]
+                      {:option/key (:command/key c) :option/label (:command/label c) :option/command command-name})
                 (sort-by key commands))
         (cancel-option state) (conj (cancel-option state)))
       :mode/entry entry)
@@ -762,7 +771,7 @@
     (let [queued (count (:app/queue state))
           [state fx] (drop-runs state)]
       [(info state (str "Cancelled " label
-                        (when (pos? queued) (str " and " queued " queued run" (when (> queued 1) "s")))))
+                        (when (pos? queued) (str " and " (counted queued "queued run")))))
        fx])
     [(info state "No custom command running") []]))
 
@@ -772,12 +781,11 @@
   (update (drop-runs state) 1 conj {:fx/type :quit}))
 
 (defn- start-command
-  "Runs the custom command keyed `k` on the targets and clears the marks: an
-   interactive one suspends the TUI for a single run over them, else its runs
-   queue in the background, apart from the busy lock."
-  [state k]
-  (let [{:command/keys [cmd interactive? wait?] :as command}
-        (first (filter #(= k (:command/key %)) (vals (custom-commands state))))
+  "Runs the custom command named `command-name` on the targets and clears the
+   marks: an interactive one suspends the TUI for a single run over them, else
+   its runs queue in the background, apart from the busy lock."
+  [state command-name]
+  (let [{:command/keys [cmd interactive? wait?] :as command} (get (custom-commands state) command-name)
         ts (targets state)]
     (if interactive?
       (run-exec state (config/render-command cmd (command-vars ts)) :wait? wait? :clear-marks? true)
@@ -1091,9 +1099,9 @@
              {:label "Creating change"
               :success (str "Created new change " (if after? "after " "before ") (:change/short-id entry))})
       :copy (copy-choice state (:option/key option))
-      :commands (if (= config/cancel-key (:option/key option))
+      :commands (if (:option/cancel? option)
                   (cancel-runs state)
-                  (start-command state (:option/key option)))
+                  (start-command state (:option/command option)))
       :bookmark
       (let [op (if (= "d" (:option/key option)) :delete :rename)
             bms (:change/bookmarks entry)]
@@ -1402,7 +1410,7 @@
       (= "k" k) [(scroll -1) []]
       :else [state []])))
 
-(defn- handle-key [state k msg]
+(defn- handle-mode-key [state k msg]
   (let [state (assoc state :app/message nil)
         mode (:app/mode state)]
     (case (:mode/type mode)
@@ -1425,6 +1433,14 @@
       (if-let [action (or (search-action state k) (get keys/keymap k))]
         (perform state action)
         [state []]))))
+
+(defn- handle-key
+  "Ctrl+C quits from any mode: charm hands it over (see jjtui.main) so that
+   quitting also stops the custom command runs."
+  [state k msg]
+  (if (= "ctrl+c" k)
+    (quit state)
+    (handle-mode-key state k msg)))
 
 ;; ---------------------------------------------------------------------------
 ;; Messages
