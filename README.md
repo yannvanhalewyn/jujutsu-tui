@@ -201,8 +201,8 @@ Optional EDN at `~/.config/jjtui/config.edn` (or `$JJTUI_CONFIG`, or
  ;; :cmd is a template like a diff tool's, with $change-id, $commit-id and
  ;; $revset (the change's id, or the marked set's union for :each? false).
  ;; :key (a non-blank string), :label and :cmd are required, the flags are
- ;; booleans, and keys must be unique ("escape" and "X" are the menu's);
- ;; otherwise it's a config error and the defaults apply
+ ;; booleans, no other fields, and keys must be unique ("escape" and "X" are
+ ;; the menu's); otherwise it's a config error and the defaults apply
  :commands
  {;; the diff goes to omp on stdin: one model call, no tools, about a second.
   ;; Fails with omp's last stderr line when it prints nothing: `jj describe -m ""`

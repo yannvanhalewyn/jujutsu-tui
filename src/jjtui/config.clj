@@ -19,7 +19,9 @@
   (:require
     [babashka.fs :as fs]
     [clojure.edn :as edn]
-    [clojure.string :as str]))
+    [clojure.string :as str]
+    [malli.core :as m]
+    [malli.error :as me]))
 
 (def ^:private paged-jj
   "jj invocation that always pages the diff and never quits on a short one, so
@@ -186,43 +188,45 @@
     (str (str/join ", " (butlast xs)) " and " (last xs))
     (str (first xs))))
 
-(def ^:private command-fields
-  "The fields of a user `:commands` entry: [field required? valid? what a
-   valid value is]."
-  [[:key true #(and (string? %) (not (str/blank? %))) "a non-blank string"]
-   [:label true string? "a string"]
-   [:cmd true #(or (string? %) (and (sequential? %) (every? string? %))) "a string or a vector of strings"]
-   [:each? false boolean? "true or false"]
-   [:interactive? false boolean? "true or false"]
-   [:wait? false boolean? "true or false"]])
+(def UserCommand
+  "A `:commands` entry as config.edn holds it. Unlike the other schemas it is
+   checked at runtime, by `command-errors`, so the menu never offers a command
+   that can't run. Closed, so a misspelled flag is an error too."
+  [:map {:closed true :error/message "should be a map"}
+   [:key [:re {:error/message "should be a non-blank string"} #"\S"]]
+   [:label :string]
+   [:cmd [:fn {:error/message "should be a string or a vector of strings"} (m/validator Command)]]
+   [:each? {:optional true} :boolean]
+   [:interactive? {:optional true} :boolean]
+   [:wait? {:optional true} :boolean]])
 
-(defn- entry-errors
-  "Why the `:commands` entry named `k` is malformed: not a map, missing a
-   required field, or a field of the wrong type."
-  [k entry]
-  (if-not (map? entry)
-    [(str ":commands " k " must be a map")]
-    (let [missing (for [[field required?] command-fields
-                        :when (and required? (nil? (get entry field)))]
-                    field)]
-      (concat
-        (when (seq missing)
-          [(str ":commands " k " is missing " (and-list missing))])
-        (for [[field required? valid? expected] command-fields
-              :let [v (get entry field)]
-              :when (and (if required? (some? v) (contains? entry field))
-                         (not (valid? v)))]
-          (str ":commands " k " " field " must be " expected))))))
+(def ^:private explain-commands
+  (m/explainer [:map-of [:keyword {:error/message "should be a keyword"}] UserCommand]))
+
+(defn- schema-errors
+  "Why entries of the user `:commands` map don't match `UserCommand`, by entry
+   name: its missing fields in one message, then one per other error."
+  [commands]
+  (for [[entry errors] (sort-by (comp pr-str key) (group-by #(first (:in %)) (:errors (explain-commands commands))))
+        :let [prefix (str ":commands " (pr-str entry))
+              {missing true others false} (group-by #(= ::m/missing-key (:type %)) errors)]
+        message (concat
+                  (when missing
+                    [(str prefix " is missing " (and-list (map #(last (:in %)) missing)))])
+                  (for [{:keys [in type] :as error} others]
+                    (str prefix (when (next in) (str " " (pr-str (last in)))) " "
+                         (if (= ::m/extra-key type) "is not a field" (me/error-message error)))))]
+    message))
 
 (defn command-errors
-  "Why the user `:commands` map can't be offered in the menu: malformed
-   entries, keys the menu reserves, and keys shared by several commands.
-   Empty when valid."
+  "Why the user `:commands` map can't be offered in the menu: entries that
+   don't match `UserCommand`, keys the menu reserves, and keys shared by
+   several commands. Empty when valid."
   [commands]
   (let [sorted (sort-by key commands)
         cmd-key (fn [[_ entry]] (when (and (map? entry) (string? (:key entry))) (:key entry)))]
     (concat
-      (mapcat #(apply entry-errors %) sorted)
+      (schema-errors commands)
       (for [command sorted
             :let [reserved (reserved-menu-keys (cmd-key command))]
             :when reserved]

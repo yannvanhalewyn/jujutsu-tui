@@ -121,18 +121,23 @@
       (is (= [":commands :x is missing :cmd"] (config/command-errors {:x (dissoc ok :cmd)})))
       (is (= [":commands :x is missing :key, :label and :cmd"] (config/command-errors {:x {}}))))
     (testing "an entry that isn't a map"
-      (is (= [":commands :x must be a map"] (config/command-errors {:x "jj describe"}))))
+      (is (= [":commands :x should be a map"] (config/command-errors {:x "jj describe"}))))
+    (testing "an entry named by something else than a keyword"
+      (is (= [":commands \"x\" should be a keyword"] (config/command-errors {"x" ok}))))
+    (testing "a misspelled field is reported, not ignored"
+      (is (= [":commands :x :interactive is not a field"]
+             (config/command-errors {:x (assoc ok :interactive true)}))))
     (testing "a field of the wrong type names the entry and the field"
-      (are [field value expected] (= [(str ":commands :x " field " must be " expected)]
+      (are [field value expected] (= [(str ":commands :x " field " should be " expected)]
                                      (config/command-errors {:x (assoc ok field value)}))
         :key :d "a non-blank string"
         :key " " "a non-blank string"
         :label 3 "a string"
         :cmd 42 "a string or a vector of strings"
         :cmd ["jj" 1] "a string or a vector of strings"
-        :each? "no" "true or false"
-        :interactive? nil "true or false"
-        :wait? 1 "true or false"))
+        :each? "no" "a boolean"
+        :interactive? nil "a boolean"
+        :wait? 1 "a boolean"))
     (testing "flags may be left out, and given as booleans"
       (is (empty? (config/command-errors {:x (assoc ok :each? false :interactive? true :wait? false)}))))
     (testing "the menu's own escape key can't be taken"
